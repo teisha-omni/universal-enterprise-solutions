@@ -2,6 +2,19 @@
   "name": "universal-enterprise-solutions",
   "main": "src/index.js",
   "compatibility_date": "2026-12-01",
-  "assets": {"directory": "./public", "binding": "ASSETS", "run_worker_first": true},
-  "vars": {"CAPTURE_ENABLED": "false"}
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "vars": {
+    "CAPTURE_ENABLED": "false"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "ues-business-development",
+      "database_id": "2efabc2b-72ba-49ff-9f63-60cd06caf9f7"
+    }
+  ]
 }
