@@ -1,0 +1,2 @@
+CREATE TABLE IF NOT EXISTS leads(id INTEGER PRIMARY KEY,created_at TEXT DEFAULT CURRENT_TIMESTAMP,email TEXT NOT NULL,name TEXT NOT NULL,organization TEXT,phone TEXT,inquiry_type TEXT,location TEXT,budget TEXT,overview TEXT,attribution TEXT,consent_version TEXT,status TEXT DEFAULT 'New',owner TEXT,next_followup TEXT,notes TEXT);
+CREATE TABLE IF NOT EXISTS subscribers(id INTEGER PRIMARY KEY,created_at TEXT DEFAULT CURRENT_TIMESTAMP,email TEXT NOT NULL UNIQUE,interest TEXT,attribution TEXT,consent_version TEXT,status TEXT DEFAULT 'Pending Confirmation',unsubscribed_at TEXT);

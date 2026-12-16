@@ -1,0 +1,2 @@
+# UES staging deployment
+Cloudflare Workers Builds: root /, no build command, deploy command npx wrangler deploy. Upload extracted contents, not ZIP. Staging is public but noindex; do not attach production domain yet. Capture disabled intentionally. Create D1, apply schema.sql, add DB binding in Wrangler config with actual database ID, implement spam protection, notifications, consent and newsletter confirmation/unsubscribe, test before enabling capture. Remove noindex header and update robots.txt only at approved launch. No secrets or lead data in GitHub.
