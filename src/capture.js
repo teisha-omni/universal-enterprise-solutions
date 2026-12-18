@@ -1,4 +1,6 @@
 
+import { requestConfirmation } from './newsletter.js';
+
 const ADMIN = 'teisha@agdynamix.com';
 const DOMAIN = 'universalenterprisesolutions.com';
 
@@ -237,48 +239,76 @@ export async function onRequestPost({ request, env }) {
           email,
           interest,
           attribution,
-          consent_version
+          consent_version,
+          consent_source
         )
-        VALUES (?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?)
         ON CONFLICT(email) DO NOTHING
       `).bind(
         email,
         val('interest'),
         attribution,
-        '2026-12-draft'
+        '2026-12-draft',
+        'UES Website'
       ).run();
+
+      const emailTasks = [];
+
+      // Internal notification for new subscribers only
 
       if (saved.meta.changes > 0) {
 
         const ref = `UES-S-${saved.meta.last_row_id}`;
 
-        await sendEmail(
-          env,
-          {
-            from: `UES Notifications <notifications@${DOMAIN}>`,
-            to: [ADMIN],
-            subject: `New subscription request — ${ref}`,
+        emailTasks.push(
+          sendEmail(
+            env,
+            {
+              from: `UES Notifications <notifications@${DOMAIN}>`,
+              to: [ADMIN],
+              subject: `New subscription request — ${ref}`,
 
-            text: `
+              text: `
 Reference: ${ref}
 Email: ${email}
 Interest: ${val('interest')}
 Status: Pending Confirmation
-            `.trim(),
+              `.trim(),
 
-            html: template(
-              'New Subscription Request',
-              `
-                <p>Reference: ${ref}</p>
-                <p>Email: ${escapeHtml(email)}</p>
-                <p>Interest: ${escapeHtml(val('interest'))}</p>
-                <p>Status: Pending Confirmation</p>
-              `
-            )
-          },
-          `${ref}-alert`
+              html: template(
+                'New Subscription Request',
+                `
+                  <p>Reference: ${ref}</p>
+                  <p>Email: ${escapeHtml(email)}</p>
+                  <p>Interest: ${escapeHtml(val('interest'))}</p>
+                  <p>Status: Pending Confirmation</p>
+                `
+              )
+            },
+            `${ref}-alert`
+          )
         );
       }
+
+      // Confirmation for new and existing pending subscribers.
+      // The newsletter module enforces status and resend limits.
+
+      emailTasks.push(
+        requestConfirmation({
+          env,
+          email,
+          origin: url.origin
+        }).catch(() => {
+          console.error(
+            'Newsletter confirmation processing failed'
+          );
+          return false;
+        })
+      );
+
+      // Preserve saved subscriptions even if email delivery fails.
+
+      await Promise.allSettled(emailTasks);
 
     } else {
 
