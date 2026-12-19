@@ -1,196 +1,34 @@
+-- Universal Enterprise Solutions LLC
+-- Master schema v1.3 | 2026-12-18
+-- Bootstrap schema extracted from deployed D1 definitions.
+-- Not an upgrade migration or a data backup.
 
--- UNIVERSAL ENTERPRISE SOLUTIONS LLC
--- Business Development Database
--- Schema Version 1.2
--- CRM Application Version 1.1
--- December 18, 2026
---
--- Baseline schema for new database installations.
--- Existing production database migrated separately.
+CREATE TABLE IF NOT EXISTS leads(id INTEGER PRIMARY KEY,created_at TEXT DEFAULT CURRENT_TIMESTAMP,email TEXT NOT NULL,name TEXT NOT NULL,organization TEXT,phone TEXT,inquiry_type TEXT,location TEXT,budget TEXT,overview TEXT,attribution TEXT,consent_version TEXT,status TEXT DEFAULT 'New',owner TEXT,next_followup TEXT,notes TEXT, contact_role TEXT, source TEXT, priority TEXT DEFAULT 'Normal' CHECK (priority IN ('Low','Normal','High','Urgent')), estimated_value REAL CHECK (estimated_value IS NULL OR estimated_value >= 0), probability INTEGER DEFAULT 0 CHECK (probability BETWEEN 0 AND 100), updated_at TEXT, archived_at TEXT, is_test INTEGER NOT NULL DEFAULT 0 CHECK (is_test IN (0,1)), currency TEXT NOT NULL DEFAULT 'USD', record_version INTEGER NOT NULL DEFAULT 1);
 
--- ==================================================
--- 01. LEAD MANAGEMENT
--- ==================================================
+CREATE TABLE IF NOT EXISTS subscribers(id INTEGER PRIMARY KEY,created_at TEXT DEFAULT CURRENT_TIMESTAMP,email TEXT NOT NULL UNIQUE,interest TEXT,attribution TEXT,consent_version TEXT,status TEXT DEFAULT 'Pending Confirmation',unsubscribed_at TEXT, confirmed_at TEXT, confirmation_token_hash TEXT, confirmation_expires_at TEXT, unsubscribe_token_hash TEXT, last_confirmation_sent_at TEXT, consent_source TEXT);
 
-CREATE TABLE IF NOT EXISTS leads (
-    id INTEGER PRIMARY KEY,
-    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-    email TEXT NOT NULL,
-    name TEXT NOT NULL,
-    organization TEXT,
-    phone TEXT,
-    inquiry_type TEXT,
-    location TEXT,
-    budget TEXT,
-    overview TEXT,
-    attribution TEXT,
-    consent_version TEXT,
-    status TEXT DEFAULT 'New',
-    owner TEXT,
-    next_followup TEXT,
-    notes TEXT,
-    contact_role TEXT,
-    source TEXT,
-    priority TEXT DEFAULT 'Normal'
-        CHECK (priority IN (
-            'Low','Normal','High','Urgent'
-        )),
-    estimated_value REAL
-        CHECK (
-            estimated_value IS NULL
-            OR estimated_value >= 0
-        ),
-    probability INTEGER DEFAULT 0
-        CHECK (probability BETWEEN 0 AND 100),
-    updated_at TEXT,
-    archived_at TEXT,
-    is_test INTEGER NOT NULL DEFAULT 0
-        CHECK (is_test IN (0,1)),
-    currency TEXT NOT NULL DEFAULT 'USD',
-    record_version INTEGER NOT NULL DEFAULT 1
-);
+CREATE TABLE IF NOT EXISTS lead_activities ( id INTEGER PRIMARY KEY AUTOINCREMENT, lead_id INTEGER NOT NULL, activity_type TEXT NOT NULL, subject TEXT NOT NULL, description TEXT, previous_value TEXT, new_value TEXT, performed_by TEXT NOT NULL, activity_date TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY (lead_id) REFERENCES leads(id) ON DELETE RESTRICT );
 
--- ==================================================
--- 02. NEWSLETTER SUBSCRIBERS
--- ==================================================
+CREATE TABLE IF NOT EXISTS lead_tasks ( id INTEGER PRIMARY KEY AUTOINCREMENT, lead_id INTEGER NOT NULL, title TEXT NOT NULL, description TEXT, assigned_to TEXT, due_date TEXT, priority TEXT NOT NULL DEFAULT 'Normal' CHECK (priority IN ( 'Low','Normal','High','Urgent' )), status TEXT NOT NULL DEFAULT 'Pending' CHECK (status IN ( 'Pending','In Progress','Completed','Cancelled' )), created_by TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT, completed_at TEXT, completed_by TEXT, FOREIGN KEY (lead_id) REFERENCES leads(id) ON DELETE RESTRICT );
 
-CREATE TABLE IF NOT EXISTS subscribers (
-    id INTEGER PRIMARY KEY,
-    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-    email TEXT NOT NULL UNIQUE,
-    interest TEXT,
-    attribution TEXT,
-    consent_version TEXT,
-    status TEXT DEFAULT 'Pending Confirmation',
-    unsubscribed_at TEXT,
-    confirmed_at TEXT,
-    confirmation_token_hash TEXT,
-    confirmation_expires_at TEXT,
-    unsubscribe_token_hash TEXT,
-    last_confirmation_sent_at TEXT,
-    consent_source TEXT
-);
+CREATE TABLE IF NOT EXISTS organizations ( id INTEGER PRIMARY KEY AUTOINCREMENT, legal_name TEXT NOT NULL, trade_name TEXT, organization_type TEXT, industry TEXT, description TEXT, website TEXT, general_email TEXT, general_phone TEXT, address_line_1 TEXT, address_line_2 TEXT, city TEXT, state_region TEXT, postal_code TEXT, country_code TEXT, registration_number TEXT, uei TEXT, cage_code TEXT, naics_codes TEXT, certifications TEXT, capabilities TEXT, source TEXT, relationship_status TEXT NOT NULL DEFAULT 'Identified' CHECK (relationship_status IN ( 'Identified', 'Researching', 'Contacted', 'Developing', 'Active', 'Inactive', 'Declined' )), priority TEXT NOT NULL DEFAULT 'Normal' CHECK (priority IN ( 'Low', 'Normal', 'High', 'Urgent' )), owner TEXT, next_followup TEXT, notes TEXT, created_by TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT, archived_at TEXT, is_test INTEGER NOT NULL DEFAULT 0 CHECK (is_test IN (0,1)), record_version INTEGER NOT NULL DEFA
 
--- ==================================================
--- 03. LEAD ACTIVITY HISTORY
--- ==================================================
+CREATE TABLE IF NOT EXISTS organization_roles ( id INTEGER PRIMARY KEY AUTOINCREMENT, organization_id INTEGER NOT NULL, role TEXT NOT NULL CHECK (role IN ( 'Prospective Client', 'Existing Client', 'Former Client', 'Strategic Partner', 'Prime Contractor', 'Subcontractor', 'Government Agency', 'Referral Partner', 'Professional Services Firm', 'International Partner', 'Investor', 'Vendor', 'Educational Institution', 'Nonprofit Organization', 'Other' )), notes TEXT, created_by TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE RESTRICT, UNIQUE (organization_id, role) );
 
-CREATE TABLE IF NOT EXISTS lead_activities (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    lead_id INTEGER NOT NULL,
-    activity_type TEXT NOT NULL,
-    subject TEXT NOT NULL,
-    description TEXT,
-    previous_value TEXT,
-    new_value TEXT,
-    performed_by TEXT NOT NULL,
-    activity_date TEXT NOT NULL
-        DEFAULT CURRENT_TIMESTAMP,
-    created_at TEXT NOT NULL
-        DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (lead_id)
-        REFERENCES leads(id)
-        ON DELETE RESTRICT
-);
+CREATE TABLE IF NOT EXISTS organization_contacts ( id INTEGER PRIMARY KEY AUTOINCREMENT, organization_id INTEGER NOT NULL, first_name TEXT NOT NULL, last_name TEXT, job_title TEXT, department TEXT, email TEXT, phone TEXT, mobile_phone TEXT, linkedin_url TEXT, preferred_language TEXT, preferred_contact_method TEXT, timezone TEXT, decision_maker INTEGER NOT NULL DEFAULT 0 CHECK (decision_maker IN (0,1)), primary_contact INTEGER NOT NULL DEFAULT 0 CHECK (primary_contact IN (0,1)), contact_status TEXT NOT NULL DEFAULT 'Active' CHECK (contact_status IN ( 'Active', 'Inactive', 'Unverified', 'Do Not Contact' )), source TEXT, owner TEXT, next_followup TEXT, notes TEXT, created_by TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT, archived_at TEXT, is_test INTEGER NOT NULL DEFAULT 0 CHECK (is_test IN (0,1)), record_version INTEGER NOT NULL DEFAULT 1 CHECK (record_version >= 1), FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE RESTRICT );
 
--- ==================================================
--- 04. LEAD TASK MANAGEMENT
--- ==================================================
+CREATE TABLE IF NOT EXISTS strategic_partnerships ( id INTEGER PRIMARY KEY AUTOINCREMENT, organization_id INTEGER NOT NULL, primary_contact_id INTEGER, partnership_name TEXT NOT NULL, partnership_type TEXT NOT NULL CHECK (partnership_type IN ( 'Strategic Alliance', 'Prime Contractor Alignment', 'Subcontractor Alignment', 'Teaming Agreement', 'Joint Venture', 'Referral Relationship', 'International Market Entry', 'Technical Collaboration', 'Research Collaboration', 'Business Development', 'Investment Alignment', 'Other' )), strategic_objectives TEXT, geographic_scope TEXT, target_markets TEXT, target_industries TEXT, ues_contribution TEXT, partner_contribution TEXT, complementary_capabilities TEXT, competitive_overlap TEXT, conflict_of_interest TEXT, due_diligence_status TEXT NOT NULL DEFAULT 'Not Started' CHECK (due_diligence_status IN ( 'Not Started', 'In Progress', 'Completed', 'Issues Identified' )), partnership_status TEXT NOT NULL DEFAULT 'Identified' CHECK (partnership_status IN 
 
-CREATE TABLE IF NOT EXISTS lead_tasks (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    lead_id INTEGER NOT NULL,
-    title TEXT NOT NULL,
-    description TEXT,
-    assigned_to TEXT,
-    due_date TEXT,
-    priority TEXT NOT NULL DEFAULT 'Normal'
-        CHECK (priority IN (
-            'Low','Normal','High','Urgent'
-        )),
-    status TEXT NOT NULL DEFAULT 'Pending'
-        CHECK (status IN (
-            'Pending',
-            'In Progress',
-            'Completed',
-            'Cancelled'
-        )),
-    created_by TEXT NOT NULL,
-    created_at TEXT NOT NULL
-        DEFAULT CURRENT_TIMESTAMP,
-    updated_at TEXT,
-    completed_at TEXT,
-    completed_by TEXT,
-    FOREIGN KEY (lead_id)
-        REFERENCES leads(id)
-        ON DELETE RESTRICT
-);
+CREATE TABLE IF NOT EXISTS professional_profiles ( id INTEGER PRIMARY KEY AUTOINCREMENT, organization_id INTEGER, contact_id INTEGER, first_name TEXT NOT NULL, last_name TEXT, professional_title TEXT, professional_summary TEXT, primary_specialization TEXT, secondary_specializations TEXT, years_experience REAL CHECK (years_experience IS NULL OR years_experience >= 0), industry_experience TEXT, technical_capabilities TEXT, email TEXT, phone TEXT, linkedin_url TEXT, portfolio_url TEXT, city TEXT, state_region TEXT, country_code TEXT, timezone TEXT, languages TEXT, geographic_service_area TEXT, remote_available INTEGER NOT NULL DEFAULT 0 CHECK (remote_available IN (0,1)), travel_available INTEGER NOT NULL DEFAULT 0 CHECK (travel_available IN (0,1)), engagement_type TEXT, hourly_rate REAL CHECK (hourly_rate IS NULL OR hourly_rate >= 0), daily_rate REAL CHECK (daily_rate IS NULL OR daily_rate >= 0), fixed_fee_available INTEGER NOT NULL DEFAULT 0 CHECK (fixed_fee_available IN (0,1)), currency
 
--- ==================================================
--- 05. LEAD INDEXES
--- ==================================================
+CREATE TABLE IF NOT EXISTS professional_qualifications ( id INTEGER PRIMARY KEY AUTOINCREMENT, professional_id INTEGER NOT NULL, qualification_type TEXT NOT NULL CHECK (qualification_type IN ( 'Professional License', 'Certification', 'Academic Degree', 'Technical Training', 'Regulatory Experience', 'Government Contract Experience', 'Project Experience', 'Professional Membership', 'Security Clearance', 'Insurance', 'Other' )), qualification_name TEXT NOT NULL, issuing_authority TEXT, jurisdiction TEXT, credential_reference TEXT, description TEXT, relevant_regulations TEXT, relevant_project_reference TEXT, issue_date TEXT, expiration_date TEXT, verification_status TEXT NOT NULL DEFAULT 'Unverified' CHECK (verification_status IN ( 'Unverified', 'Pending', 'Verified', 'Expired', 'Rejected' )), verified_by TEXT, verified_at TEXT, evidence_reference TEXT, notes TEXT, created_by TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT, archived_at TEXT, record_versio
 
-CREATE INDEX IF NOT EXISTS idx_leads_status
-ON leads(status);
+CREATE TABLE IF NOT EXISTS opportunities ( id INTEGER PRIMARY KEY AUTOINCREMENT, organization_id INTEGER, contact_id INTEGER, lead_id INTEGER, opportunity_title TEXT NOT NULL, opportunity_type TEXT NOT NULL CHECK (opportunity_type IN ( 'RFP', 'RFQ', 'RFI', 'Sources Sought', 'Solicitation', 'Procurement Forecast', 'Contract Award Notice', 'Subcontracting', 'Commercial Consulting', 'Independent Consulting', 'Strategic Partnership', 'International Business', 'Grant', 'Investment', 'Direct Client Engagement', 'Other' )), solicitation_number TEXT, external_reference TEXT, source TEXT, source_url TEXT, external_record_id TEXT, source_system TEXT, industry TEXT, service_category TEXT, naics_codes TEXT, psc_codes TEXT, set_aside_type TEXT, contracting_authority TEXT, procurement_method TEXT, description TEXT, scope_of_work TEXT, mandatory_requirements TEXT, deliverables TEXT, country_code TEXT, state_region TEXT, city TEXT, place_of_performance TEXT, work_arrangement TEXT, travel_requirements 
 
-CREATE INDEX IF NOT EXISTS idx_leads_email
-ON leads(email);
+CREATE TABLE IF NOT EXISTS opportunity_assessments ( id INTEGER PRIMARY KEY AUTOINCREMENT, opportunity_id INTEGER NOT NULL, assessment_type TEXT NOT NULL CHECK (assessment_type IN ( 'Preliminary Screening', 'Eligibility Review', 'Qualification Assessment', 'Financial Assessment', 'Risk Assessment', 'Competitive Assessment', 'Teaming Assessment', 'Bid No-Bid Review', 'Final Review' )), assessment_title TEXT NOT NULL, assessment_status TEXT NOT NULL DEFAULT 'Draft' CHECK (assessment_status IN ( 'Draft', 'In Progress', 'Completed', 'Approved', 'Superseded' )), eligibility_result TEXT NOT NULL DEFAULT 'Not Assessed' CHECK (eligibility_result IN ( 'Not Assessed', 'Eligible', 'Conditionally Eligible', 'Ineligible', 'Uncertain' )), mandatory_requirements_met TEXT NOT NULL DEFAULT 'Unknown' CHECK (mandatory_requirements_met IN ( 'Yes', 'No', 'Partial', 'Unknown' )), strategic_fit_score INTEGER CHECK (strategic_fit_score BETWEEN 0 AND 100), technical_fit_score INTEGER CHECK (technical_fit_score
 
-CREATE INDEX IF NOT EXISTS idx_leads_created
-ON leads(created_at);
+CREATE TABLE IF NOT EXISTS opportunity_team_members ( id INTEGER PRIMARY KEY AUTOINCREMENT, opportunity_id INTEGER NOT NULL, organization_id INTEGER, professional_id INTEGER, contact_id INTEGER, partnership_id INTEGER, member_name TEXT NOT NULL, team_role TEXT NOT NULL CHECK (team_role IN ( 'Prime Contractor', 'Subcontractor', 'Joint Venture Partner', 'Technical Specialist', 'Project Manager', 'Subject Matter Expert', 'Proposal Manager', 'Administrative Support', 'Independent Consultant', 'Referral Partner', 'UES Internal', 'Other' )), assigned_scope TEXT, responsibilities TEXT, required_qualifications TEXT, relevant_experience TEXT, capability_gap_addressed TEXT, estimated_hours REAL CHECK (estimated_hours IS NULL OR estimated_hours >= 0), hourly_rate REAL CHECK (hourly_rate IS NULL OR hourly_rate >= 0), estimated_cost REAL CHECK (estimated_cost IS NULL OR estimated_cost >= 0), proposed_fee REAL CHECK (proposed_fee IS NULL OR proposed_fee >= 0), currency TEXT NOT NULL DEFAULT 'USD', p
 
-CREATE INDEX IF NOT EXISTS idx_leads_followup
-ON leads(next_followup);
+CREATE TABLE IF NOT EXISTS opportunity_requirements ( id INTEGER PRIMARY KEY AUTOINCREMENT, opportunity_id INTEGER NOT NULL, team_member_id INTEGER, requirement_number TEXT, requirement_title TEXT NOT NULL, requirement_type TEXT NOT NULL CHECK (requirement_type IN ( 'Eligibility', 'Technical Qualification', 'Professional License', 'Regulatory Experience', 'Past Performance', 'Key Personnel', 'Financial Capacity', 'Insurance', 'Certification', 'Administrative', 'Proposal Deliverable', 'Submission Instruction', 'Contractual', 'Evaluation Criterion', 'Other' )), requirement_description TEXT, source_document TEXT, source_section TEXT, source_page TEXT, mandatory INTEGER NOT NULL DEFAULT 1 CHECK (mandatory IN (0,1)), evaluation_weight REAL CHECK ( evaluation_weight IS NULL OR evaluation_weight BETWEEN 0 AND 100 ), compliance_status TEXT NOT NULL DEFAULT 'Not Assessed' CHECK (compliance_status IN ( 'Not Assessed', 'Compliant', 'Partially Compliant', 'Noncompliant', 'Clarification Required', 
 
-CREATE INDEX IF NOT EXISTS idx_leads_owner
-ON leads(owner);
-
-CREATE INDEX IF NOT EXISTS idx_leads_priority
-ON leads(priority);
-
-CREATE INDEX IF NOT EXISTS idx_leads_archived
-ON leads(archived_at);
-
-CREATE INDEX IF NOT EXISTS idx_leads_test
-ON leads(is_test);
-
--- ==================================================
--- 06. SUBSCRIBER INDEXES
--- ==================================================
-
-CREATE INDEX IF NOT EXISTS idx_subscribers_status
-ON subscribers(status);
-
-CREATE UNIQUE INDEX IF NOT EXISTS idx_subscribers_confirmation
-ON subscribers(confirmation_token_hash);
-
-CREATE UNIQUE INDEX IF NOT EXISTS idx_subscribers_unsubscribe
-ON subscribers(unsubscribe_token_hash);
-
--- ==================================================
--- 07. ACTIVITY INDEXES
--- ==================================================
-
-CREATE INDEX IF NOT EXISTS idx_lead_activities_lead
-ON lead_activities(lead_id);
-
-CREATE INDEX IF NOT EXISTS idx_lead_activities_date
-ON lead_activities(activity_date);
-
--- ==================================================
--- 08. TASK INDEXES
--- ==================================================
-
-CREATE INDEX IF NOT EXISTS idx_lead_tasks_lead
-ON lead_tasks(lead_id);
-
-CREATE INDEX IF NOT EXISTS idx_lead_tasks_due
-ON lead_tasks(due_date);
-
-CREATE INDEX IF NOT EXISTS idx_lead_tasks_status
-ON lead_tasks(status);
-
-CREATE INDEX IF NOT EXISTS idx_lead_tasks_assigned
-ON lead_tasks(assigned_to);
-
--- END OF SCHEMA VERSION 1.2
+CREATE TABLE IF NOT EXISTS proposals ( id INTEGER PRIMARY KEY AUTOINCREMENT, opportunity_id INTEGER NOT NULL, proposal_number TEXT UNIQUE, proposal_title TEXT NOT NULL, proposal_type TEXT NOT NULL CHECK (proposal_type IN ( 'Government Proposal', 'Commercial Proposal', 'Subcontract Proposal', 'Statement of Qualifications', 'Sources Sought Response', 'RFI Response', 'Expression of Interest', 'Capability Statement', 'Letter of Intent', 'Strategic Partnership Proposal', 'Other' )), proposal_version TEXT NOT NULL DEFAULT '1.0', executive_summary TEXT, proposed_scope TEXT, technical_approach TEXT, management_approach TEXT, staffing_approach TEXT, deliverables TEXT, exclusions TEXT, assumptions TEXT, proposed_total_value REAL CHECK ( proposed_total_value IS NULL OR proposed_total_value >= 0 ), proposed_ues_revenue REAL CHECK ( proposed_ues_revenue IS NULL OR proposed_ues_revenue >= 0 ), estimated_subcontractor_cost REAL CHECK ( estimated_subcontractor_cost IS NULL OR estimated_subcontractor_c
