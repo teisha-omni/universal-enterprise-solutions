@@ -248,7 +248,7 @@ export async function onRequestPost({ request, env }) {
         email,
         val('interest'),
         attribution,
-        'ues-web-v1',
+        'ues-web-v2',
         'UES Website'
       ).run();
 
@@ -339,7 +339,7 @@ Status: Pending Confirmation
         val('budget'),
         val('overview', 4000),
         attribution,
-        'ues-web-v1'
+        'ues-web-v2'
       ).run();
 
       const ref = `UES-L-${saved.meta.last_row_id}`;

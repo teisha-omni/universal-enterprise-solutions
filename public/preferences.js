@@ -1,6 +1,9 @@
-// No analytics adapter ships in this release. Future adapters must support withdrawal.
+import { analytics } from './analytics.js';
+
+// Enable only after stream settings and updated disclosures are approved.
+const enableGA4 = false;
 export function preferences(adapter = null) {
-  const key = 'ues.ga.v1';
+  const key = 'ues.ga.v2';
   const eligible = adapter && location.origin === 'https://universalenterprisesolutions.com'
     && ['/', '/sitemap', '/privacy'].includes(location.pathname);
   const panel = document.createElement('section');
@@ -16,7 +19,7 @@ export function preferences(adapter = null) {
     <button id="ues-manage" type="button">Manage preferences</button>
     <dialog id="ues-options" aria-labelledby="ues-title">
       <h2 id="ues-title">Analytics preferences</h2>
-      <p>This choice covers optional Google Analytics cookies for measuring page visits. Cloudflare Web Analytics and security checks operate separately. Your choice does not affect forms or subscriptions.</p>
+      <p>Allow Google Analytics cookies for up to 90 days to measure page visits, referrals, inquiry and newsletter requests and capability statement clicks? You can change your choice below at any time. Cloudflare Web Analytics and security checks operate separately. Your choice does not affect forms or subscriptions.</p>
       <p role="status"></p>
       <div><button type="button">Accept</button><button type="button">Reject</button></div>
       <a href="/privacy" style="color:#00568a">Privacy notice</a>
@@ -68,7 +71,7 @@ export function preferences(adapter = null) {
   window.addEventListener('pageshow', () => apply(read()));
   const choice = read();
   apply(choice);
-  if (choice !== 'yes' && choice !== 'no') manage.click();
+  if (location.pathname !== '/privacy' && choice !== 'yes' && choice !== 'no') manage.click();
 }
 
-preferences();
+preferences(enableGA4 ? analytics : null);

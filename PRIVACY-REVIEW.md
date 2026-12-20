@@ -56,3 +56,22 @@ applicable paths/domains and prevent further requests. Exclude forms, query stri
 newsletter tokens, personal data, advertising and enhanced measurement.
 Test fresh load, dismissal, rejection, withdrawal across tabs, blocked storage, keyboard,
 mobile and preview hosts. Inspect network and cookies with a real adapter before activation.
+
+## UES-WS01-007 review candidate
+
+This section updates the earlier release notes. The adapter is included but disabled.
+The owner reports Enhanced Measurement off for G-RTGNHTWQ26. Do not install GTM alongside it.
+New form records use ues-web-v2 for the revised notice. Analytics consent uses ues.ga.v2
+in browser storage independently of form consent. Run python test/privacy_browser.py
+with Playwright and Chromium for intercepted tests of both switch positions.
+
+The owner reports saving two months for event and user data with reset on activity off.
+Google indicates changes take effect after 24 hours. Confirm the effective settings
+before activation and review disclosure, linked destinations
+and advertising settings. The proposed 90 days applies only to cookies. Obtain release
+approval before changing enableGA4. Test the real tag in isolation with synthetic data.
+Check requests for sensitive URLs, referrers, form values and duplicate events.
+Verify no traffic before acceptance or after withdrawal, including other tabs.
+Confirm one page view per load in Realtime and distinguish signup requests from confirmed
+subscriptions and PDF clicks from completed downloads. Stop rollout if any check fails.
+Rollback by restoring the prior Worker version and checking no Google script loads on refresh.
