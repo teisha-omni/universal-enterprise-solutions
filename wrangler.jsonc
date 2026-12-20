@@ -1,21 +1,46 @@
-
 {
-  "name": "universal-enterprise-solutions",
+  "name": "universal-enterprise-solutions-local",
   "main": "src/index.js",
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
-    "run_worker_first": true
+    "run_worker_first": true,
+    "html_handling": "drop-trailing-slash"
   },
   "vars": {
-    "CAPTURE_ENABLED": "true"
+    "ENVIRONMENT": "local",
+    "CAPTURE_ENABLED": "false"
   },
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "ues-business-development",
-      "database_id": "2efabc2b-72ba-49ff-9f63-60cd06caf9f7"
+      "database_name": "ues-local",
+      "database_id": "00000000-0000-0000-0000-000000000000"
     }
-  ]
+  ],
+  "env": {
+    "staging": {
+      "name": "universal-enterprise-solutions-staging",
+      "vars": {
+        "ENVIRONMENT": "staging",
+        "CAPTURE_ENABLED": "false"
+      },
+      "d1_databases": []
+    },
+    "production": {
+      "name": "universal-enterprise-solutions",
+      "vars": {
+        "ENVIRONMENT": "production",
+        "CAPTURE_ENABLED": "true"
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "ues-business-development",
+          "database_id": "2efabc2b-72ba-49ff-9f63-60cd06caf9f7"
+        }
+      ]
+    }
+  }
 }
