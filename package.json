@@ -1,0 +1,17 @@
+{
+  "name": "universal-enterprise-solutions",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.22.0"
+  },
+  "scripts": {
+    "dev": "wrangler dev --local --ip 127.0.0.1",
+    "test": "node --test",
+    "check:build": "wrangler deploy --dry-run --env production",
+    "check:schema": "node database/validate.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "4.176.0"
+  }
+}

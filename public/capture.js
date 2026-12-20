@@ -134,4 +134,8 @@ forms.forEach(form => {
       window.turnstile.reset(widgetId);
     }
   });
+
+  // Only allow submission once the handler can prevent native navigation.
+  form.querySelector('button[type="submit"]').disabled = false;
+  form.querySelector('[data-form-fallback]').hidden = true;
 });

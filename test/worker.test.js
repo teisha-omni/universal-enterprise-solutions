@@ -1,0 +1,83 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import worker from '../src/index.js';
+
+const config = JSON.parse(readFileSync('wrangler.jsonc'));
+const site = 'https://universalenterprisesolutions.com';
+const prod = config.env.production.vars;
+const assets = {
+  fetch(request) {
+    const path = new URL(request.url).pathname;
+    const file = {'/':'index.html','/sitemap':'sitemap.html','/privacy':'privacy.html',
+      '/sitemap.xml':'sitemap.xml','/robots.txt':'robots.txt'}[path];
+    return file ? new Response(readFileSync('public/' + file)) : new Response(null, { status: 404 });
+  }
+};
+function get(path, vars = prod, origin = site, method = 'GET') {
+  return worker.fetch(new Request(origin + path, { method }), { ...vars, ASSETS: assets });
+}
+
+test('local and staging cannot use the production database', () => {
+  const targets = [config, config.env.staging, config.env.production];
+  assert.equal(new Set(targets.map(t => t.name)).size, 3);
+  const [binding] = config.env.production.d1_databases;
+  assert.equal(binding.binding, 'DB');
+  for (const target of targets.slice(0,2)) {
+    assert.equal(target.vars.CAPTURE_ENABLED, 'false');
+    assert.ok(target.d1_databases.every(db => db.database_id !== binding.database_id));
+  }
+  assert.equal(config.assets.run_worker_first, true);
+  assert.equal(config.assets.html_handling, 'drop-trailing-slash');
+});
+
+test('canonical production robots advertises only a crawlable sitemap', async () => {
+  const robots = await (await get('/robots.txt')).text();
+  assert.match(robots, /Allow: \/\n/);
+  assert.ok(robots.includes('Sitemap: ' + site + '/sitemap.xml'));
+  assert.equal((await get('/robots.txt', prod, site, 'HEAD')).body, null);
+  const xml = await (await get('/sitemap.xml')).text();
+  const urls = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1]);
+  assert.deepEqual(urls, [site + '/', site + '/sitemap']);
+  for (const url of urls) {
+    const res = await get(new URL(url).pathname);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('X-Robots-Tag'), null);
+    assert.ok((await res.text()).includes('href="' + url + '"'));
+  }
+});
+
+test('unknown environments, staging and preview hosts fail closed', async () => {
+  for (const [vars, host] of [[{},site],[config.vars,site],[config.env.staging.vars,site],
+    [prod,'https://preview.example']]) {
+    assert.match(await (await get('/robots.txt',vars,host)).text(), /Disallow: \//);
+    assert.equal((await get('/',vars,host)).headers.get('X-Robots-Tag'),'noindex, nofollow');
+    for (const path of ['/api/capture','/newsletter/confirm','/newsletter/unsubscribe']) {
+      const res = await get(path,{...vars,CAPTURE_ENABLED:'true'},host,'POST');
+      assert.equal(res.status,503);
+    }
+  }
+});
+
+test('errors, privacy and transactional pages remain excluded', async () => {
+  for (const path of ['/privacy','/missing','/api/capture','/newsletter/confirm','/newsletter/unsubscribe']) {
+    const res = await get(path);
+    assert.equal(res.headers.get('X-Robots-Tag'),'noindex, nofollow');
+    assert.equal(res.headers.get('X-Content-Type-Options'),'nosniff');
+  }
+  assert.equal((await get('/api/capture')).status,405);
+  assert.equal((await get('/api/capture',prod,site,'POST')).status,403);
+});
+
+test('public aliases redirect to canonical HTTPS without losing attribution', async () => {
+  for (const origin of [site.replace('https:', 'http:'), site.replace('://', '://www.'), site]) {
+    const res = await get('/index.html?utm_source=review', prod, origin);
+    assert.equal(res.status, 308);
+    assert.equal(res.headers.get('Location'), site + '/?utm_source=review');
+    assert.equal((await get('/sitemap.html', prod, origin, 'HEAD')).headers.get('Location'), site + '/sitemap');
+    for (const [path, method] of [['/api/capture','POST'], ['/newsletter/confirm','GET'], ['/newsletter/unsubscribe','POST']]) {
+      assert.equal((await get(path, prod, origin, method)).headers.get('Location'), null);
+    }
+  }
+  assert.equal((await get('/', prod, site.replace('https:', 'http:'))).headers.get('Location'), site + '/');
+});

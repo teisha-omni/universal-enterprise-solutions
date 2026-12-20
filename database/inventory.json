@@ -1,0 +1,162 @@
+{
+  "business_activities": [
+    "idx_bactivity_assessment",
+    "idx_bactivity_contact",
+    "idx_bactivity_contract",
+    "idx_bactivity_date",
+    "idx_bactivity_lead",
+    "idx_bactivity_opportunity",
+    "idx_bactivity_organization",
+    "idx_bactivity_partnership",
+    "idx_bactivity_professional",
+    "idx_bactivity_proposal",
+    "idx_bactivity_qualification",
+    "idx_bactivity_requirement",
+    "idx_bactivity_team",
+    "idx_bactivity_type"
+  ],
+  "business_tasks": [
+    "idx_btask_archive_test",
+    "idx_btask_assessment",
+    "idx_btask_assigned",
+    "idx_btask_contact",
+    "idx_btask_contract",
+    "idx_btask_due",
+    "idx_btask_lead",
+    "idx_btask_opportunity",
+    "idx_btask_organization",
+    "idx_btask_parent",
+    "idx_btask_partnership",
+    "idx_btask_priority",
+    "idx_btask_professional",
+    "idx_btask_proposal",
+    "idx_btask_qualification",
+    "idx_btask_reminder",
+    "idx_btask_requirement",
+    "idx_btask_status",
+    "idx_btask_team"
+  ],
+  "contracts": [
+    "idx_contract_archive_test",
+    "idx_contract_completion",
+    "idx_contract_contact",
+    "idx_contract_expiration",
+    "idx_contract_followup",
+    "idx_contract_opportunity",
+    "idx_contract_organization",
+    "idx_contract_proposal",
+    "idx_contract_renewal",
+    "idx_contract_status"
+  ],
+  "lead_activities": [
+    "idx_lead_activities_date",
+    "idx_lead_activities_lead"
+  ],
+  "lead_tasks": [
+    "idx_lead_tasks_assigned",
+    "idx_lead_tasks_due",
+    "idx_lead_tasks_lead",
+    "idx_lead_tasks_status"
+  ],
+  "leads": [
+    "idx_leads_archived",
+    "idx_leads_created",
+    "idx_leads_email",
+    "idx_leads_followup",
+    "idx_leads_owner",
+    "idx_leads_priority",
+    "idx_leads_status",
+    "idx_leads_test"
+  ],
+  "opportunities": [
+    "idx_opp_archive_test",
+    "idx_opp_contact",
+    "idx_opp_country",
+    "idx_opp_deadline",
+    "idx_opp_external_source",
+    "idx_opp_followup",
+    "idx_opp_lead",
+    "idx_opp_organization",
+    "idx_opp_questions",
+    "idx_opp_solicitation",
+    "idx_opp_status",
+    "idx_opp_type"
+  ],
+  "opportunity_assessments": [
+    "idx_assessment_decision",
+    "idx_assessment_opportunity",
+    "idx_assessment_review",
+    "idx_assessment_status",
+    "idx_assessment_type"
+  ],
+  "opportunity_requirements": [
+    "idx_req_completion",
+    "idx_req_compliance",
+    "idx_req_due",
+    "idx_req_mandatory",
+    "idx_req_opportunity",
+    "idx_req_team_member",
+    "idx_req_type"
+  ],
+  "opportunity_team_members": [
+    "idx_team_commitment",
+    "idx_team_contact",
+    "idx_team_followup",
+    "idx_team_opportunity",
+    "idx_team_organization",
+    "idx_team_partnership",
+    "idx_team_professional"
+  ],
+  "organization_contacts": [
+    "idx_contacts_email",
+    "idx_contacts_followup",
+    "idx_contacts_org",
+    "idx_contacts_primary"
+  ],
+  "organization_roles": [
+    "idx_org_roles_role"
+  ],
+  "organizations": [
+    "idx_org_archive_test",
+    "idx_org_country",
+    "idx_org_followup",
+    "idx_org_legal_name",
+    "idx_org_status"
+  ],
+  "professional_profiles": [
+    "idx_professional_archive_test",
+    "idx_professional_availability",
+    "idx_professional_contact",
+    "idx_professional_country",
+    "idx_professional_name",
+    "idx_professional_org",
+    "idx_professional_specialization",
+    "idx_professional_status"
+  ],
+  "professional_qualifications": [
+    "idx_qualification_expiration",
+    "idx_qualification_professional",
+    "idx_qualification_type",
+    "idx_qualification_verification"
+  ],
+  "proposals": [
+    "idx_proposal_approval",
+    "idx_proposal_followup",
+    "idx_proposal_opportunity",
+    "idx_proposal_review",
+    "idx_proposal_status",
+    "idx_proposal_submission"
+  ],
+  "strategic_partnerships": [
+    "idx_partnership_contact",
+    "idx_partnership_expiration",
+    "idx_partnership_followup",
+    "idx_partnership_org",
+    "idx_partnership_status"
+  ],
+  "subscribers": [
+    "idx_subscribers_confirmation",
+    "idx_subscribers_status",
+    "idx_subscribers_unsubscribe"
+  ]
+}

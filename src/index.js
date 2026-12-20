@@ -2,17 +2,41 @@
 import { onRequestPost } from './capture.js';
 import { handleNewsletter } from './newsletter.js';
 
+const canonical = 'https://universalenterprisesolutions.com';
+const publicPaths = new Set([
+  '/', '/sitemap', '/sitemap.xml', '/robots.txt', '/social-preview.png', '/ues-emblem.png'
+]);
+
 export default {
 
   async fetch(request, env) {
 
     const url = new URL(request.url);
 
+    const production = env.ENVIRONMENT === 'production';
+    const canonicalSite = production && url.origin === canonical;
+    const businessHost = canonicalSite ||
+      (production && url.origin === 'https://www.universalenterprisesolutions.com');
+    const read = request.method === 'GET' || request.method === 'HEAD';
+    // Only redirect known public pages. Never forward POST bodies or newsletter tokens.
+    const publicHost = ['universalenterprisesolutions.com', 'www.universalenterprisesolutions.com']
+      .includes(url.host);
+    const page = url.pathname === '/index.html' ? '/' :
+      url.pathname === '/sitemap.html' ? '/sitemap' : url.pathname;
+    if (production && publicHost && read &&
+        (publicPaths.has(page) || page === '/privacy' || page === '/privacy.html') &&
+        (!canonicalSite || page !== url.pathname)) {
+      return Response.redirect(canonical + page + url.search, 308);
+    }
+
     let response;
 
-    // Business inquiry and subscriber capture
-
-    if (url.pathname === '/api/capture') {
+    if (read && canonicalSite && url.pathname === '/robots.txt') {
+      const rules = 'User-agent: *\nAllow: /\nSitemap: ' + canonical + '/sitemap.xml\n';
+      response = new Response(request.method === 'HEAD' ? null : rules, {
+        headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-cache' }
+      });
+    } else if (url.pathname === '/api/capture') {
 
       if (request.method !== 'POST') {
 
@@ -21,7 +45,7 @@ export default {
           { status: 405 }
         );
 
-      } else if (env.CAPTURE_ENABLED !== 'true') {
+      } else if (!businessHost || env.CAPTURE_ENABLED !== 'true') {
 
         response = new Response(
           'Capture not enabled',
@@ -44,10 +68,11 @@ export default {
       url.pathname === '/newsletter/unsubscribe'
     ) {
 
-      response = await handleNewsletter(
-        request,
-        env
-      );
+      response = businessHost
+        ? await handleNewsletter(request, env)
+        : new Response('Newsletter unavailable', {
+            status: 503, headers: { 'Cache-Control': 'no-store' }
+          });
 
     // Website pages and static assets
 
@@ -61,10 +86,10 @@ export default {
 
     const headers = new Headers(response.headers);
 
-    headers.set(
-      'X-Robots-Tag',
-      'noindex, nofollow'
-    );
+    // Keep private routes, errors and all preview hosts out of search results.
+    if (!canonicalSite || !read || !response.ok || !publicPaths.has(url.pathname)) {
+      headers.set('X-Robots-Tag', 'noindex, nofollow');
+    }
 
     headers.set(
       'X-Content-Type-Options',
