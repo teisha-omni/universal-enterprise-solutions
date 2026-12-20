@@ -29,6 +29,7 @@
       "d1_databases": []
     },
     "production": {
+      "triggers": { "crons": ["*/5 * * * *"] },
       "name": "universal-enterprise-solutions",
       "vars": {
         "ENVIRONMENT": "production",

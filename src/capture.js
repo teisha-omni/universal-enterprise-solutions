@@ -63,7 +63,8 @@ async function sendEmail(env, message, key) {
     }
 
     console.log('UES email accepted', key);
-    return true;
+    const { id } = await response.json();
+    return id || false;
 
   } catch {
     console.error('UES email request failed', key);
@@ -314,101 +315,35 @@ Status: Pending Confirmation
 
       // Business development lead processing
 
-      const saved = await env.DB.prepare(`
-        INSERT INTO leads
-        (
-          email,
-          name,
-          organization,
-          phone,
-          inquiry_type,
-          location,
-          budget,
-          overview,
-          attribution,
-          consent_version
-        )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).bind(
-        email,
-        val('name'),
-        val('organization'),
-        val('phone'),
-        val('type'),
-        val('location'),
-        val('budget'),
-        val('overview', 4000),
-        attribution,
-        'ues-web-v1'
-      ).run();
-
-      const ref = `UES-L-${saved.meta.last_row_id}`;
-
-      const fields = [
-        ['Reference', ref],
-        ['Name', val('name')],
-        ['Organization', val('organization')],
-        ['Email', email],
-        ['Phone', val('phone')],
-        ['Inquiry type', val('type')]
-      ];
-
-      const acknowledgment =
-        `Thank you for contacting Universal Enterprise Solutions. ` +
-        `Your inquiry has been received. ` +
-        `Our team will review your submission. ` +
-        `Your reference number is ${ref}. ` +
-        `Please avoid sending sensitive project information by email.`;
-
-      await Promise.all([
-
-        // Internal business development notification
-
-        sendEmail(
-          env,
-          {
-            from: `UES Notifications <notifications@${DOMAIN}>`,
-            to: [ADMIN],
-            subject: `New UES inquiry — ${ref}`,
-
-            text:
-              fields.map(([k, v]) => `${k}: ${v}`).join('\n') +
-              '\nFull project details are stored in D1.',
-
-            html: template(
-              'New Business Inquiry',
-              fields.map(([k, v]) =>
-                `<p><strong>${escapeHtml(k)}:</strong> ${escapeHtml(v)}</p>`
-              ).join('') +
-              '<p>Full project details are stored in D1.</p>'
-            )
-          },
-          `${ref}-alert`
-        ),
-
-        // Client acknowledgment email
-
-        sendEmail(
-          env,
-          {
-            from: `Universal Enterprise Solutions <inquiries@${DOMAIN}>`,
-            to: [email],
-            reply_to: ADMIN,
-            subject: `Your UES inquiry — ${ref}`,
-            text: acknowledgment,
-
-            html: template(
-              'Thank You for Your Inquiry',
-              `
-                <p>Dear ${escapeHtml(val('name'))},</p>
-                <p>${escapeHtml(acknowledgment)}</p>
-              `
-            )
-          },
-          `${ref}-ack`
-        )
-
+      const id = d.submissionId ?? crypto.randomUUID();
+      if (typeof id !== 'string' || !/^[a-f0-9-]{36}$/i.test(id)) {
+        return reply('Invalid submission ID', 400);
+      }
+      const fields = [email, val('name'), val('organization'), val('phone'),
+        val('type'), val('location'), val('budget'), val('overview', 4000)];
+      // A changed inquiry must never be silently discarded on retry.
+      const key = await fingerprint([id, ...fields]);
+      const recipientHash = await fingerprint([key, email]);
+      const [saved] = await env.DB.batch([
+        env.DB.prepare(`INSERT INTO leads
+          (email,name,organization,phone,inquiry_type,location,budget,overview,
+           attribution,consent_version,submission_key,is_test)
+          VALUES (?,?,?,?,?,?,?,?,?,'ues-web-v1',?,?)
+          ON CONFLICT(submission_key) DO NOTHING RETURNING id`)
+          .bind(...fields, attribution, key, email === env.LEAD_TEST_EMAIL?.trim().toLowerCase() ? 1 : 0),
+        env.DB.prepare(`INSERT INTO lead_notifications(lead_id,kind,recipient_hash)
+          SELECT id,kind,? FROM leads CROSS JOIN
+          (SELECT 'alert' AS kind UNION ALL SELECT 'ack')
+          WHERE submission_key=? ON CONFLICT(lead_id,kind) DO NOTHING`).bind(recipientHash, key)
       ]);
+      const leadId = saved.results[0]?.id;
+      if (leadId) {
+        try {
+          await Promise.all(['alert','ack'].map(kind => deliver(env, leadId, kind)));
+        } catch {
+          console.error('Saved lead awaiting recovery', leadId);
+        }
+      }
     }
 
     return Response.json(
@@ -421,4 +356,120 @@ Status: Pending Confirmation
   } catch {
     return reply('Service temporarily unavailable', 503);
   }
+}
+
+async function fingerprint(values) {
+  const digest = await crypto.subtle.digest('SHA-256',
+    new TextEncoder().encode(JSON.stringify(values)));
+  return Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join('');
+}
+
+function leadMessage(lead, kind) {
+  const { email } = lead;
+  const ref = `UES-L-${lead.id}`;
+
+  const fields = [
+    ['Reference', ref],
+    ['Name', lead.name],
+    ['Organization', lead.organization],
+    ['Email', email],
+    ['Phone', lead.phone],
+    ['Inquiry type', lead.inquiry_type]
+  ];
+
+  const acknowledgment =
+    `Thank you for contacting Universal Enterprise Solutions. ` +
+    `Your inquiry has been received. ` +
+    `Our team will review your submission. ` +
+    `Your reference number is ${ref}. ` +
+    `Please avoid sending sensitive project information by email.`;
+
+  return kind === "alert" ? {
+    from: `UES Notifications <notifications@${DOMAIN}>`,
+    to: [ADMIN],
+    subject: `New UES inquiry — ${ref}`,
+
+    text:
+      fields.map(([k, v]) => `${k}: ${v}`).join('\n') +
+      '\nFull project details are stored in D1.',
+
+    html: template(
+      'New Business Inquiry',
+      fields.map(([k, v]) =>
+        `<p><strong>${escapeHtml(k)}:</strong> ${escapeHtml(v)}</p>`
+      ).join('') +
+      '<p>Full project details are stored in D1.</p>'
+    )
+  } : {
+    from: `Universal Enterprise Solutions <inquiries@${DOMAIN}>`,
+    to: [email],
+    reply_to: ADMIN,
+    subject: `Your UES inquiry — ${ref}`,
+    text: acknowledgment,
+
+    html: template(
+      'Thank You for Your Inquiry',
+      `
+        <p>Dear ${escapeHtml(lead.name)},</p>
+        <p>${escapeHtml(acknowledgment)}</p>
+      `
+    )
+  };
+}
+
+// Lease before sending. A terminated invocation leaves a recoverable pending row.
+// Bound retries well inside Resend's 24-hour idempotency window.
+async function deliver(env, id, kind) {
+  const job = await env.DB.prepare(`UPDATE lead_notifications
+    SET attempts=attempts+1, last_attempt=unixepoch(),
+        due=unixepoch()+300*(1 << attempts)
+    WHERE lead_id=? AND kind=? AND state='pending' AND due<=unixepoch()
+      AND attempts<6 AND created>unixepoch()-82800 RETURNING attempts,recipient_hash`)
+    .bind(id, kind).first();
+  if (!job) return;
+  const lead = await env.DB.prepare(`SELECT id,name,email,phone,organization,inquiry_type,submission_key
+    FROM leads WHERE id=?`).bind(id).first();
+  if (!lead) return;
+  if (kind === 'ack' && await fingerprint([lead.submission_key, lead.email]) !== job.recipient_hash) {
+    await env.DB.prepare(`UPDATE lead_notifications SET state='failed'
+      WHERE lead_id=? AND kind='ack' AND state='pending'`).bind(id).run();
+    console.error('Lead recipient changed', id);
+    return;
+  }
+  const provider = await sendEmail(env, leadMessage(lead, kind), `UES-L-${id}-${kind}`);
+  const state = provider ? 'accepted' : job.attempts >= 6 ? 'failed' : 'pending';
+  await env.DB.prepare(`UPDATE lead_notifications SET state=?, provider_id=?,
+    accepted_at=CASE WHEN ?='accepted' THEN unixepoch() END
+    WHERE lead_id=? AND kind=? AND attempts=? AND state='pending'`)
+    .bind(state, provider || null, state, id, kind, job.attempts).run();
+  if (state === 'failed') console.error('Lead notification exhausted', id, kind);
+}
+
+export async function reconcile(env, scheduledTime) {
+  await env.DB.prepare(`UPDATE lead_notifications SET state='failed'
+    WHERE state='pending' AND (created<=unixepoch()-82800 OR
+      (attempts>=6 AND last_attempt<=unixepoch()-300))`).run();
+  const { results } = await env.DB.prepare(`SELECT lead_id,kind FROM lead_notifications
+    WHERE state='pending' AND due<=unixepoch() ORDER BY due LIMIT 10`).all();
+  for (let i = 0; i < results.length; i += 5) {
+    await Promise.all(results.slice(i,i+5).map(row => deliver(env,row.lead_id,row.kind)));
+  }
+  const failures = await env.DB.prepare(`SELECT count(*) AS n FROM lead_notifications
+    WHERE state='failed'`).first();
+  const date = new Date(scheduledTime);
+  if (date.getUTCHours() === 16 && date.getUTCMinutes() === 0) {
+    const counts = await env.DB.prepare(`SELECT count(*) AS leads,
+      sum(CASE WHEN (SELECT count(*) FROM lead_notifications n
+        WHERE n.lead_id=l.id AND state='accepted')<2 THEN 1 ELSE 0 END) AS incomplete
+      FROM leads l WHERE is_test=0 AND submission_key IS NOT NULL
+        AND created_at>=datetime('now','-1 day')`).first();
+    const sent = await sendEmail(env, {
+      from: `UES Notifications <notifications@${DOMAIN}>`, to: [ADMIN],
+      subject: 'UES daily lead reconciliation',
+      text: `Past 24 hours: ${counts.leads} tracked non-test inquiries, ${counts.incomplete || 0} missing provider acceptance for one or both emails. Total failed notifications including tests: ${failures.n}. Check D1 and Resend for delivery.`
+    }, 'lead-summary-' + date.toISOString().slice(0,10));
+    if (!sent) throw new Error('Lead reconciliation email failed');
+  }
+  // Surface an independent Worker error even when email is unavailable.
+  if (failures.n) throw new Error('Unresolved lead notifications: ' + failures.n);
 }
