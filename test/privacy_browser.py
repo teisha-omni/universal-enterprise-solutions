@@ -18,6 +18,10 @@ with sync_playwright() as pw:
         else:
             req.abort()
     page.route('**/*', route)
+    # Simulate the rollback switch only for the disabled-panel tests.
+    page.route(site + '/preferences.js', lambda r: r.fulfill(
+        body=(assets / 'preferences.js').read_text().replace('enableGA4 = true', 'enableGA4 = false'),
+        content_type='text/javascript'))
     for path in ('/', '/sitemap', '/privacy'):
         page.goto(site+path)
         if path == "/privacy":
@@ -98,9 +102,7 @@ with sync_playwright() as pw:
     page.evaluate("dispatchEvent(new Event('ues:lead'))")
     assert page.evaluate("!window.uesAnalyticsLayer && !document.cookie.includes('_ga=')")
     # Exercise the candidate initialization with the release switch on, offline only.
-    page.route(site + '/preferences.js', lambda r: r.fulfill(
-        body=(assets / 'preferences.js').read_text().replace('enableGA4 = false', 'enableGA4 = true'),
-        content_type='text/javascript'))
+    page.unroute(site + '/preferences.js')
     page.evaluate('localStorage.clear()')
     requests.clear()
     page.goto(site + '/')
@@ -123,9 +125,6 @@ with sync_playwright() as pw:
     other = page.context.new_page()
     other.set_default_timeout(4000)
     other.route('**/*', route)
-    other.route(site + '/preferences.js', lambda r: r.fulfill(
-        body=(assets / 'preferences.js').read_text().replace('enableGA4 = false', 'enableGA4 = true'),
-        content_type='text/javascript'))
     other.route(site + '/newsletter/**', lambda r: r.fulfill(
         body='<script type="module" src="/preferences.js"></script>', content_type='text/html'))
     for action in ('confirm', 'unsubscribe'):

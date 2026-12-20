@@ -23,7 +23,7 @@ def intercept(route):
     url = urlsplit(req.url)
     if url.netloc == site[8:] and url.path in assets:
         file = Path('public') / assets[url.path]
-        body = file.read_text().replace('enableGA4 = false', 'enableGA4 = true')
+        body = file.read_text()
         mime = 'text/javascript' if file.suffix == '.js' else 'text/html'
         return route.fulfill(body=body, content_type=mime)
     if req.url == tag:

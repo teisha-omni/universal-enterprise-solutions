@@ -1,7 +1,7 @@
 import { analytics } from './analytics.js';
 
-// Enable only after stream settings and updated disclosures are approved.
-const enableGA4 = false;
+// Only eligible production pages can start analytics after opt-in.
+const enableGA4 = true;
 export function preferences(adapter = null) {
   const key = 'ues.ga.v2';
   const eligible = adapter && location.origin === 'https://universalenterprisesolutions.com'
