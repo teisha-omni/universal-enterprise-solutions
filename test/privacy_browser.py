@@ -11,6 +11,8 @@ with sync_playwright() as pw:
         path = req.request.url
         if path in (site + '/preferences.js', site + '/analytics.js'):
             req.fulfill(path=assets / path.split('/')[-1], content_type='text/javascript')
+        elif path == site + '/analytics-frame':
+            req.fulfill(path=assets / 'analytics-frame.html', content_type='text/html')
         elif path in (site+'/', site+'/privacy', site+'/sitemap'):
             req.fulfill(path=assets / ((path[len(site)+1:] or 'index') + '.html'), content_type='text/html')
         else:
@@ -94,7 +96,7 @@ with sync_playwright() as pw:
     page.locator('#ues-manage').click()
     page.get_by_text('Reject', exact=True).click()
     page.evaluate("dispatchEvent(new Event('ues:lead'))")
-    assert events() == expected and page.evaluate("!document.cookie.includes('_ga=')")
+    assert page.evaluate("!window.uesAnalyticsLayer && !document.cookie.includes('_ga=')")
     # Exercise the candidate initialization with the release switch on, offline only.
     page.route(site + '/preferences.js', lambda r: r.fulfill(
         body=(assets / 'preferences.js').read_text().replace('enableGA4 = false', 'enableGA4 = true'),
@@ -114,6 +116,8 @@ with sync_playwright() as pw:
         page.get_by_text('Accept', exact=True).click()
     assert events() == ['page_view']
     page.reload()
+    page.wait_for_selector('iframe[src="/analytics-frame"]', state='attached')
+    page.wait_for_load_state('load')
     assert events() == ['page_view'] and len(requests) == 2
     # Verify cross-tab withdrawal and deny by default on transaction URLs.
     other = page.context.new_page()
@@ -138,9 +142,8 @@ with sync_playwright() as pw:
     other.wait_for_function("window['ga-disable-G-RTGNHTWQ26'] === true")
     assert other.evaluate("!document.cookie.includes('_ga_')")
     assert other.evaluate("""() => {
-        const count = window.uesAnalyticsLayer.length;
         dispatchEvent(new Event('ues:lead'));
-        return window.uesAnalyticsLayer.length === count;
+        return !window.uesAnalyticsLayer && !document.querySelector('iframe[src="/analytics-frame"]');
     }""")
     browser.close()
     print('Offline privacy controls passed')
