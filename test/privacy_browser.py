@@ -6,7 +6,7 @@ site = 'https://universalenterprisesolutions.com'
 assets = Path('public')
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path='/usr/bin/chromium')
-    page = browser.new_page(viewport={'width': 360, 'height': 720})
+    page = browser.new_context(viewport={'width': 360, 'height': 720}).new_page()
     def route(req):
         path = req.request.url
         if path in (site + '/preferences.js', site + '/analytics.js'):
@@ -115,9 +115,32 @@ with sync_playwright() as pw:
     assert events() == ['page_view']
     page.reload()
     assert events() == ['page_view'] and len(requests) == 2
+    # Verify cross-tab withdrawal and deny by default on transaction URLs.
+    other = page.context.new_page()
+    other.set_default_timeout(4000)
+    other.route('**/*', route)
+    other.route(site + '/preferences.js', lambda r: r.fulfill(
+        body=(assets / 'preferences.js').read_text().replace('enableGA4 = false', 'enableGA4 = true'),
+        content_type='text/javascript'))
+    other.route(site + '/newsletter/**', lambda r: r.fulfill(
+        body='<script type="module" src="/preferences.js"></script>', content_type='text/html'))
+    for action in ('confirm', 'unsubscribe'):
+        other.goto(site + '/newsletter/' + action + '?token=synthetic')
+        assert other.locator('#ues-manage').count() == 1
+        assert other.evaluate('!window.uesAnalyticsLayer')
+    other.goto(site + '/sitemap')
+    assert other.evaluate('window.uesAnalyticsLayer.length > 0')
+    other.evaluate("document.cookie = '_ga_RTGNHTWQ26=test; Path=/'")
     page.locator('#ues-manage').click()
     page.get_by_text('Reject', exact=True).click()
     page.reload()
     assert len(requests) == 2 and page.evaluate('!window.uesAnalyticsLayer')
+    other.wait_for_function("window['ga-disable-G-RTGNHTWQ26'] === true")
+    assert other.evaluate("!document.cookie.includes('_ga_')")
+    assert other.evaluate("""() => {
+        const count = window.uesAnalyticsLayer.length;
+        dispatchEvent(new Event('ues:lead'));
+        return window.uesAnalyticsLayer.length === count;
+    }""")
     browser.close()
     print('Offline privacy controls passed')
