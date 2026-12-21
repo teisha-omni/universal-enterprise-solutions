@@ -10,6 +10,7 @@ const assets = {
   fetch(request) {
     const path = new URL(request.url).pathname;
     const file = {'/':'index.html','/sitemap':'sitemap.html','/privacy':'privacy.html',
+      '/capability-statement.pdf':'capability-statement.pdf',
       '/sitemap.xml':'sitemap.xml','/robots.txt':'robots.txt'}[path];
     return file ? new Response(readFileSync('public/' + file)) : new Response(null, { status: 404 });
   }
@@ -38,11 +39,15 @@ test('canonical production robots advertises only a crawlable sitemap', async ()
   assert.equal((await get('/robots.txt', prod, site, 'HEAD')).body, null);
   const xml = await (await get('/sitemap.xml')).text();
   const urls = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1]);
-  assert.deepEqual(urls, [site + '/', site + '/sitemap']);
+  assert.deepEqual(urls, [site + '/', site + '/sitemap', site + '/capability-statement.pdf']);
   for (const url of urls) {
     const res = await get(new URL(url).pathname);
     assert.equal(res.status, 200);
     assert.equal(res.headers.get('X-Robots-Tag'), null);
+    if (url.endsWith('.pdf')) {
+      assert.equal((await res.text()).slice(0,5), '%PDF-');
+      continue;
+    }
     assert.ok((await res.text()).includes('href="' + url + '"'));
   }
 });
@@ -51,6 +56,7 @@ test('unknown environments, staging and preview hosts fail closed', async () => 
   for (const [vars, host] of [[{},site],[config.vars,site],[config.env.staging.vars,site],
     [prod,'https://preview.example']]) {
     assert.match(await (await get('/robots.txt',vars,host)).text(), /Disallow: \//);
+    assert.equal((await get('/capability-statement.pdf',vars,host)).headers.get('X-Robots-Tag'),'noindex, nofollow');
     assert.equal((await get('/',vars,host)).headers.get('X-Robots-Tag'),'noindex, nofollow');
     for (const path of ['/api/capture','/newsletter/confirm','/newsletter/unsubscribe']) {
       const res = await get(path,{...vars,CAPTURE_ENABLED:'true'},host,'POST');
