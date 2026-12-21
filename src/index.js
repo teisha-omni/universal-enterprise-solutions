@@ -1,13 +1,16 @@
 
-import { onRequestPost } from './capture.js';
+import { onRequestPost, reconcile } from './capture.js';
 import { handleNewsletter } from './newsletter.js';
 
 const canonical = 'https://universalenterprisesolutions.com';
 const publicPaths = new Set([
-  '/', '/sitemap', '/sitemap.xml', '/robots.txt', '/social-preview.png', '/ues-emblem.png'
+  '/', '/sitemap', '/sitemap.xml', '/robots.txt', '/social-preview.png', '/social-preview-v2.png', '/ues-emblem.png'
 ]);
 
 export default {
+  async scheduled(event, env) {
+    if (env.ENVIRONMENT === "production") await reconcile(env, event.scheduledTime);
+  },
 
   async fetch(request, env) {
 

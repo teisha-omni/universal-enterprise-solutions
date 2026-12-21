@@ -39,6 +39,7 @@ export function validate(sql, required) {
     assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
     assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
 
+    db.exec(readFileSync(new URL("./lead-recovery.sql", import.meta.url), "utf8"));
     // Compile every static D1 query in the Worker against the candidate schema.
     for (const file of ['capture', 'newsletter']) {
       const source = readFileSync(new URL('../src/' + file + '.js', import.meta.url), 'utf8');

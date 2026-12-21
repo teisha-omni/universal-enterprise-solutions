@@ -48,6 +48,7 @@ window.initializeTurnstile = function () {
 };
 
 forms.forEach(form => {
+  let submissionId;
   form.addEventListener('submit', async e => {
     e.preventDefault();
 
@@ -56,7 +57,7 @@ forms.forEach(form => {
       'button[type="submit"], button:not([type])'
     );
 
-    if (!status || !button) return;
+    if (!status || !button || button.disabled) return;
 
     const widgetId = widgets.get(form);
 
@@ -82,6 +83,10 @@ forms.forEach(form => {
     delete data['cf-turnstile-response'];
 
     data.kind = form.dataset.kind;
+    if (data.kind === "lead" && window.crypto?.randomUUID) {
+      submissionId ??= window.crypto.randomUUID();
+      data.submissionId = submissionId;
+    }
     data.turnstileToken = token;
 
     for (const k of [
@@ -118,6 +123,7 @@ forms.forEach(form => {
         : 'Thank you. Your inquiry has been received.';
 
       form.reset();
+      submissionId = undefined;
 
       window.dispatchEvent?.(new Event(data.kind === "subscriber"
         ? "ues:subscription-request" : "ues:lead"));
