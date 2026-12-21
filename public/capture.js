@@ -63,11 +63,17 @@ forms.forEach(form => {
 
     if (!window.turnstile || widgetId === undefined) {
       status.textContent =
-        'Security verification is loading. Please try again.';
+        'Verification is unavailable. Wait a moment or use the contact links above.';
       return;
     }
 
-    const token = window.turnstile.getResponse(widgetId);
+    let token;
+    try {
+      token = window.turnstile.getResponse(widgetId);
+    } catch {
+      status.textContent = 'Verification is unavailable. Please call or email us.';
+      return;
+    }
 
     if (!token) {
       status.textContent =
@@ -106,6 +112,7 @@ forms.forEach(form => {
     try {
       const response = await fetch('/api/capture', {
         method: 'POST',
+        signal: AbortSignal.timeout(30000),
         headers: {
           'Content-Type': 'application/json'
         },
@@ -134,11 +141,14 @@ forms.forEach(form => {
 
     } finally {
       button.disabled = false;
-      window.turnstile.reset(widgetId);
+      try {
+        window.turnstile.reset(widgetId);
+      } catch {
+        widgets.delete(form);
+      }
     }
   });
 
   // Only allow submission once the handler can prevent native navigation.
   form.querySelector('button[type="submit"]').disabled = false;
-  form.querySelector('[data-form-fallback]').hidden = true;
 });
