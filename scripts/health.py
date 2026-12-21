@@ -39,22 +39,38 @@ def summarize(data):
     return any(n and not 200 <= code < 300 for code, n in capture.items()) or sum(errors.values()) >= 5
 
 
-def main():
-    end = datetime.now(timezone.utc).replace(microsecond=0) - timedelta(minutes=5)
-    start = end - timedelta(minutes=30)
-    print("UTC window", start, end)
+def query(start, end):
     variables = dict(zone=os.environ["CF_ZONE_ID"], start=start.isoformat(), end=end.isoformat())
     request = Request("https://api.cloudflare.com/client/v4/graphql",
                       json.dumps(dict(query=QUERY, variables=variables)).encode(),
                       {"Authorization": "Bearer " + os.environ["CF_ANALYTICS_TOKEN"],
                        "Content-Type": "application/json"})
-    with urlopen(request, timeout=30) as response:
-        if summarize(json.load(response)):
-            sys.exit("Review capture responses or zone 5xx spike")
+    with urlopen(request, timeout=15) as response:
+        return json.load(response)
+
+
+def check(now, fetch=query):
+    end = now.replace(microsecond=0) - timedelta(minutes=5)
+    rows = ["### Cloudflare health (UTC, overlapping windows)", "",
+            "| Start | End | Result |", "|---|---|---|"]
+    failed = False
+    for offset in range(0, 91, 15):
+        stop = end - timedelta(minutes=offset)
+        start = stop - timedelta(minutes=30)
+        print("UTC window", start, stop)
+        try:
+            result = "Review" if summarize(fetch(start, stop)) else "Passed"
+        except Exception as exc:
+            print("Monitoring unavailable:", type(exc).__name__)
+            result = "Unavailable"
+        failed |= result != "Passed"
+        rows.append(f"| {start.isoformat()} | {stop.isoformat()} | {result} |")
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as output:
+            print("\n".join(rows), file=output)
+    return failed
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except Exception as exc:
-        sys.exit("Monitoring unavailable: " + type(exc).__name__)
+    if check(datetime.now(timezone.utc)):
+        sys.exit("Review capture responses, zone 5xx spikes or missing coverage")
