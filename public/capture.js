@@ -52,6 +52,7 @@ forms.forEach(form => {
   form.addEventListener('submit', async e => {
     e.preventDefault();
 
+    const labels = JSON.parse(document.body?.dataset?.labels || '{}');
     const status = form.querySelector('[role=status]');
     const button = form.querySelector(
       'button[type="submit"], button:not([type])'
@@ -63,7 +64,7 @@ forms.forEach(form => {
 
     if (!window.turnstile || widgetId === undefined) {
       status.textContent =
-        'Verification is unavailable. Wait a moment or use the contact links above.';
+        labels.unavailable || 'Verification is unavailable. Wait a moment or use the contact links above.';
       return;
     }
 
@@ -71,18 +72,18 @@ forms.forEach(form => {
     try {
       token = window.turnstile.getResponse(widgetId);
     } catch {
-      status.textContent = 'Verification is unavailable. Please call or email us.';
+      status.textContent = labels.unavailable || 'Verification is unavailable. Please call or email us.';
       return;
     }
 
     if (!token) {
       status.textContent =
-        'Please complete the security verification.';
+        labels.verify || 'Please complete the security verification.';
       return;
     }
 
     button.disabled = true;
-    status.textContent = 'Submitting…';
+    status.textContent = labels.sending || 'Submitting…';
 
     const data = Object.fromEntries(new FormData(form));
 
@@ -126,8 +127,8 @@ forms.forEach(form => {
       if (!result.ok) throw new Error('Submission unconfirmed');
 
       status.textContent = data.kind === 'subscriber'
-        ? 'Subscription request received.'
-        : 'Thank you. Your inquiry has been received.';
+        ? labels.subscriber || 'Subscription request received.'
+        : labels.lead || 'Thank you. Your inquiry has been received.';
 
       form.reset();
       submissionId = undefined;
@@ -137,7 +138,7 @@ forms.forEach(form => {
 
     } catch {
       status.textContent =
-        'Submission unavailable. Please try again or contact UES directly. No submission was confirmed.';
+        labels.failed || 'Submission unavailable. Please try again or contact UES directly. No submission was confirmed.';
 
     } finally {
       button.disabled = false;

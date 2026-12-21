@@ -9,7 +9,7 @@ const prod = config.env.production.vars;
 const assets = {
   fetch(request) {
     const path = new URL(request.url).pathname;
-    const file = {'/':'index.html','/sitemap':'sitemap.html','/privacy':'privacy.html',
+    const file = /^\/(es|fr|de|pt|zh|ja)\/$/.test(path) ? path.slice(1) + "index.html" : {'/':'index.html','/sitemap':'sitemap.html','/privacy':'privacy.html',
       '/capability-statement.pdf':'capability-statement.pdf',
       '/sitemap.xml':'sitemap.xml','/robots.txt':'robots.txt'}[path];
     return file ? new Response(readFileSync('public/' + file)) : new Response(null, { status: 404 });
@@ -29,7 +29,7 @@ test('local and staging cannot use the production database', () => {
     assert.ok(target.d1_databases.every(db => db.database_id !== binding.database_id));
   }
   assert.equal(config.assets.run_worker_first, true);
-  assert.equal(config.assets.html_handling, 'drop-trailing-slash');
+  assert.equal(config.assets.html_handling, 'auto-trailing-slash');
 });
 
 test('canonical production robots advertises only a crawlable sitemap', async () => {
@@ -39,7 +39,7 @@ test('canonical production robots advertises only a crawlable sitemap', async ()
   assert.equal((await get('/robots.txt', prod, site, 'HEAD')).body, null);
   const xml = await (await get('/sitemap.xml')).text();
   const urls = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1]);
-  assert.deepEqual(urls, [site + '/', site + '/sitemap', site + '/capability-statement.pdf']);
+  assert.deepEqual(urls, [site + '/', site + '/sitemap', site + '/capability-statement.pdf', ...['/es/', '/fr/', '/de/', '/pt/', '/zh/', '/ja/'].map(path => site + path)]);
   for (const url of urls) {
     const res = await get(new URL(url).pathname);
     assert.equal(res.status, 200);
@@ -86,4 +86,25 @@ test('public aliases redirect to canonical HTTPS without losing attribution', as
     }
   }
   assert.equal((await get('/', prod, site.replace('https:', 'http:'))).headers.get('Location'), site + '/');
+});
+
+test('localized pages retain form values and reciprocal language links, with previews excluded', async () => {
+  const english = await (await get('/')).text();
+  const options = [...english.matchAll(/<option>([^<]+)</g)].map(m => m[1]);
+  const languages = ['en', 'es', 'fr', 'de', 'pt', 'zh', 'ja'];
+  for (const code of languages) {
+    const path = code === 'en' ? '/' : '/' + code + '/';
+    const html = await (await get(path)).text();
+    assert.ok(html.includes('href="' + site + path + '" rel="canonical"'));
+    for (const other of languages) {
+      const tag = other === 'zh' ? 'zh-Hans' : other;
+      const target = other === 'en' ? '/' : '/' + other + '/';
+      assert.ok(html.includes('hreflang="' + tag + '" href="' + site + target + '"'));
+    }
+    if (code !== 'en') {
+      assert.deepEqual([...html.matchAll(/<option value="([^"]+)"/g)].map(m => m[1]), options);
+    }
+    const preview = await get(path, config.vars, 'https://preview.example');
+    assert.equal(preview.headers.get('X-Robots-Tag'), 'noindex, nofollow');
+  }
 });
