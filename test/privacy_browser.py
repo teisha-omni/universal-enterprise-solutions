@@ -49,6 +49,13 @@ with sync_playwright() as pw:
           });
         }""")
     simulate()
+    for width, height in [(320, 568), (390, 844), (1440, 900), (360, 720)]:
+        page.set_viewport_size(dict(width=width, height=height))
+        assert page.locator('#ues-options').evaluate('el => el.scrollWidth <= el.clientWidth')
+        assert page.locator('#ues-title').evaluate('el => parseFloat(getComputedStyle(el).fontSize) <= 32')
+        buttons = page.locator('#ues-options div button').all()
+        a, b = [button.bounding_box() for button in buttons]
+        assert abs(a['width'] - b['width']) < 1 and a['height'] == b['height'] >= 44
     assert page.evaluate('events') == []
     page.get_by_text('Reject', exact=True).click()
     assert page.evaluate('events') == []
