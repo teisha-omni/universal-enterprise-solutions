@@ -113,3 +113,16 @@ test('a changed recipient cannot receive an earlier acknowledgment', async t => 
   await assert.rejects(tick(),/Unresolved/);
   assert.equal(requests.length,2);
 });
+
+test('archive permanently cancels retries and preserves accepted mail', async t => {
+  const {db,submit,requests,reject,tick} = setup(t);
+  reject.add('UES-L-2-ack');
+  await submit();
+  db.exec("UPDATE leads SET archived_at=CURRENT_TIMESTAMP WHERE id=2");
+  assert.equal(db.prepare("SELECT state FROM lead_notifications WHERE kind='ack'").get().state,'cancelled');
+  assert.ok(db.prepare("SELECT provider_id FROM lead_notifications WHERE kind='alert'").get().provider_id);
+  db.exec("UPDATE leads SET archived_at=NULL WHERE id=2; UPDATE lead_notifications SET due=0");
+  await tick(16);
+  assert.equal(requests.length,3);
+  assert.match(requests.at(-1).text,/0 with pending or failed/);
+});

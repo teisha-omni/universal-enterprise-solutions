@@ -428,7 +428,9 @@ async function deliver(env, id, kind) {
     .bind(id, kind).first();
   if (!job) return;
   const lead = await env.DB.prepare(`SELECT id,name,email,phone,organization,inquiry_type,submission_key
-    FROM leads WHERE id=?`).bind(id).first();
+    FROM leads WHERE id=? AND archived_at IS NULL
+      AND EXISTS (SELECT 1 FROM lead_notifications n
+        WHERE n.lead_id=leads.id AND n.kind=? AND n.state='pending')`).bind(id, kind).first();
   if (!lead) return;
   if (kind === 'ack' && await fingerprint([lead.submission_key, lead.email]) !== job.recipient_hash) {
     await env.DB.prepare(`UPDATE lead_notifications SET state='failed'
@@ -440,8 +442,9 @@ async function deliver(env, id, kind) {
   const state = provider ? 'accepted' : job.attempts >= 6 ? 'failed' : 'pending';
   await env.DB.prepare(`UPDATE lead_notifications SET state=?, provider_id=?,
     accepted_at=CASE WHEN ?='accepted' THEN unixepoch() END
-    WHERE lead_id=? AND kind=? AND attempts=? AND state='pending'`)
-    .bind(state, provider || null, state, id, kind, job.attempts).run();
+    WHERE lead_id=? AND kind=? AND attempts=?
+      AND (state='pending' OR (state='cancelled' AND ?='accepted'))`)
+    .bind(state, provider || null, state, id, kind, job.attempts, state).run();
   if (state === 'failed') console.error('Lead notification exhausted', id, kind);
 }
 
@@ -460,13 +463,13 @@ export async function reconcile(env, scheduledTime) {
   if (date.getUTCHours() === 16 && date.getUTCMinutes() === 0) {
     const counts = await env.DB.prepare(`SELECT count(*) AS leads,
       sum(CASE WHEN (SELECT count(*) FROM lead_notifications n
-        WHERE n.lead_id=l.id AND state='accepted')<2 THEN 1 ELSE 0 END) AS incomplete
+        WHERE n.lead_id=l.id AND state IN ('accepted','cancelled'))<2 THEN 1 ELSE 0 END) AS incomplete
       FROM leads l WHERE is_test=0 AND submission_key IS NOT NULL
         AND created_at>=datetime('now','-1 day')`).first();
     const sent = await sendEmail(env, {
       from: `UES Notifications <notifications@${DOMAIN}>`, to: [ADMIN],
       subject: 'UES daily lead reconciliation',
-      text: `Past 24 hours: ${counts.leads} tracked non-test inquiries, ${counts.incomplete || 0} missing provider acceptance for one or both emails. Total failed notifications including tests: ${failures.n}. Check D1 and Resend for delivery.`
+      text: `Past 24 hours: ${counts.leads} tracked non-test inquiries, ${counts.incomplete || 0} with pending or failed notifications. Total failed notifications including tests: ${failures.n}. Check D1 and Resend for delivery.`
     }, 'lead-summary-' + date.toISOString().slice(0,10));
     if (!sent) throw new Error('Lead reconciliation email failed');
   }
