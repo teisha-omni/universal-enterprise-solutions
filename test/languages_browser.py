@@ -35,6 +35,10 @@ with sync_playwright() as pw:
         page.locator(f'#languages [lang|="{lang}"]').click()
         path = '/' if lang == 'en' else f'/{lang}/'
         page.wait_for_url(site + path)
+        summary = page.locator("#languages summary")
+        assert summary.get_attribute("aria-label").startswith(lang.upper() + " ")
+        assert page.locator("link[rel=icon]").get_attribute("href") == "/emblem-v1-48.png"
+        assert page.locator(".original-emblem").evaluate("img => img.naturalWidth") == 228
         assert page.evaluate("localStorage.getItem('ues.language')") == lang
         assert page.locator('link[rel=canonical]').get_attribute('href') == site + path
         assert page.locator('link[hreflang]').count() == 8
@@ -50,6 +54,14 @@ with sync_playwright() as pw:
         page.locator('#ues-manage').click()
         assert page.locator('#ues-options button').first.is_visible()
         page.locator('#ues-options button').nth(1).click()
+    for lang in ["en", "fr", "de", "es", "pt", "zh", "ja"]:
+        small = browser.new_page(locale=lang, viewport={"width": 320, "height": 568})
+        small.route("**/*", intercept)
+        small.goto(site + ("/" if lang == "en" else f"/{lang}/"))
+        dialog = small.locator("dialog[open]")
+        sizes = dialog.evaluate("d => [d.scrollHeight,d.clientHeight,d.scrollWidth,d.clientWidth]")
+        assert sizes[2] <= sizes[3] and sizes[0] <= sizes[1], (lang, sizes)
+        small.close()
     assert not errors, errors
     browser.close()
     print('All language checks passed')

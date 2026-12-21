@@ -29,6 +29,13 @@ export function preferences(adapter = null) {
       #ues-options > button {float:right;margin:0}
       #ues-options > a {display:inline-block;line-height:44px;text-decoration:underline}
       #ues-options::backdrop {background:#142b4580}
+      @media (max-width: 480px), (max-height: 640px) {
+        #ues-options {width:min(31rem,96vw);max-height:96dvh;padding:.75rem;overscroll-behavior:contain}
+        #ues-options p {margin:.45rem 0;line-height:1.35}
+        #ues-options div:not([hidden]) {margin:.5rem 0;gap:.5rem}
+        #ues-options div button {padding:.45rem .25rem}
+        #ues-options > button {padding:.4rem .6rem}
+      }
     </style>
     <button id="ues-manage" type="button">Manage preferences</button>
     <dialog id="ues-options" aria-labelledby="ues-title">
