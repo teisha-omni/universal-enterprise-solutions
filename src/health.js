@@ -50,7 +50,8 @@ async function inspect(env, start, end) {
     },
     body: JSON.stringify({ query, variables: { zone: env.CF_ZONE_ID, start, end } }),
     signal: AbortSignal.timeout(8000),
-    redirect: 'error'
+    // Workers rejects 'error' at our compatibility date. Reject 3xx below without following.
+    redirect: 'manual'
   });
   if (!response.ok) throw new CheckFailure('http_' + response.status);
   const { data, errors } = await response.json() ?? {};
