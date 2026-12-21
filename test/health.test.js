@@ -80,3 +80,13 @@ test('unavailable windows log safe categories without provider details', async t
   assert.equal(windows[1].reason, 'zone_result');
   assert.equal(windows[2].serverErrors, 4);
 });
+
+test('production deployments keep Worker logs available in the dashboard', () => {
+  const settings = config.env.production.observability;
+  assert.equal(settings.enabled, true);
+  assert.equal(settings.logs.enabled, true);
+  assert.equal(settings.logs.persist, true);
+  assert.equal(settings.logs.invocation_logs, true);
+  assert.equal(settings.logs.head_sampling_rate, 1);
+  assert.equal(settings.traces.enabled, false);
+});
