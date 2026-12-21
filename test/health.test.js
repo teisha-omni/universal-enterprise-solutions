@@ -18,7 +18,8 @@ function mock(t, reply, accepted = true) {
     }
     assert.equal(url, 'https://api.cloudflare.com/client/v4/graphql');
     calls.push(JSON.parse(options.body));
-    return Response.json(reply(calls.length));
+    const result = reply(calls.length, options);
+    return result instanceof Response ? result : Response.json(result);
   });
   return { calls, mail };
 }
@@ -89,4 +90,18 @@ test('production deployments keep Worker logs available in the dashboard', () =>
   assert.equal(settings.logs.invocation_logs, true);
   assert.equal(settings.logs.head_sampling_rate, 1);
   assert.equal(settings.traces.enabled, false);
+});
+
+test('analytics requests never follow redirects and surface 302 as unavailable', async t => {
+  const log = t.mock.method(console, 'log', () => {});
+  const modes = [];
+  mock(t, (i, options) => {
+    modes.push(options.redirect);
+    return i === 1 ? Response.redirect('https://example.invalid/', 302) : report();
+  });
+  await assert.rejects(worker.scheduled(event, env), /unavailable/);
+  assert.deepEqual(modes, Array(7).fill('manual'));
+  const { windows } = JSON.parse(log.mock.calls[0].arguments[0]);
+  assert.equal(windows[0].reason, 'http_302');
+  assert.equal(windows[1].serverErrors, 4);
 });
