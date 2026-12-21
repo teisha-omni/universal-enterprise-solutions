@@ -67,3 +67,16 @@ test('partial analytics and failed email surface as errors without stopping late
   assert.equal(calls.length, 7);
   assert.match(mail[0].body, /unavailable/);
 });
+
+test('unavailable windows log safe categories without provider details', async t => {
+  const log = t.mock.method(console, 'log', () => {});
+  mock(t, i => i === 1 ? { errors: [{ message: 'permission denied analytics-secret' }] }
+    : i === 2 ? { data: { viewer: { zones: [] } } } : report());
+  await assert.rejects(worker.scheduled(event, env), /unavailable/);
+  const [line] = log.mock.calls[0].arguments;
+  assert.doesNotMatch(line, /analytics-secret|permission denied/);
+  const { windows } = JSON.parse(line);
+  assert.equal(windows[0].reason, 'access');
+  assert.equal(windows[1].reason, 'zone_result');
+  assert.equal(windows[2].serverErrors, 4);
+});

@@ -19,12 +19,23 @@ query Health($zone: string!, $start: Time!, $end: Time!) {
 }
 `;
 
+class CheckFailure extends Error {}
+
+function graphqlReason(errors) {
+  if (!Array.isArray(errors)) return 'invalid_errors';
+  const message = errors.map(e => e?.message).join(' ');
+  if (/authentic|permission|denied|unauthorized|forbidden|invalid token/i.test(message)) return 'access';
+  if (/rate limit|too many requests/i.test(message)) return 'rate_limit';
+  if (/datetime|timestamp|time range|parse time/i.test(message)) return 'time_filter';
+  return 'graphql';
+}
+
 function count(rows, include) {
-  if (!Array.isArray(rows) || rows.length >= 100) throw new Error('Incomplete results');
+  if (!Array.isArray(rows) || rows.length >= 100) throw new CheckFailure('incomplete_rows');
   return rows.reduce((sum, row) => {
     const status = row.dimensions.edgeResponseStatus;
     if (!Number.isInteger(status) || !Number.isSafeInteger(row.count) || row.count < 0) {
-      throw new Error('Invalid result');
+      throw new CheckFailure('invalid_row');
     }
     return sum + (include(status) ? row.count : 0);
   }, 0);
@@ -41,10 +52,12 @@ async function inspect(env, start, end) {
     signal: AbortSignal.timeout(8000),
     redirect: 'error'
   });
-  if (!response.ok) throw new Error('Analytics request failed');
-  const { data, errors } = await response.json();
-  if ((errors != null && (!Array.isArray(errors) || errors.length)) ||
-      data?.viewer?.zones?.length !== 1) throw new Error('Analytics unavailable');
+  if (!response.ok) throw new CheckFailure('http_' + response.status);
+  const { data, errors } = await response.json() ?? {};
+  if (errors != null && (!Array.isArray(errors) || errors.length)) {
+    throw new CheckFailure(graphqlReason(errors));
+  }
+  if (data?.viewer?.zones?.length !== 1) throw new CheckFailure('zone_result');
   const zone = data.viewer.zones[0];
   return {
     serverErrors: count(zone.errors, () => true),
@@ -66,12 +79,16 @@ export async function monitor(env, scheduledTime) {
       windows.push({ start, end, ...result });
       if (result.serverErrors >= 5) flags.add('server');
       if (result.unsuccessfulPosts) flags.add('capture');
-    } catch {
-      windows.push({ start, end, unavailable: true });
+    } catch (error) {
+      // Never log provider messages, request headers or response bodies.
+      const reason = error instanceof CheckFailure ? error.message
+        : error?.name === 'TimeoutError' ? 'timeout'
+        : error instanceof SyntaxError ? 'invalid_json' : 'request_or_response';
+      windows.push({ start, end, unavailable: true, reason });
       flags.add('unavailable');
     }
   }
-  console.log(JSON.stringify({ event: 'ues-health', windows }));
+  console.log(JSON.stringify({ message: 'ues-health', event: 'ues-health', windows }));
   if (!flags.size) return;
 
   // Resend requires an identical payload for every reuse of an idempotency key.
