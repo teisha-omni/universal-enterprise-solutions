@@ -55,8 +55,8 @@ for i, code in enumerate(names):
         head += '<script type="application/ld+json">' + json.dumps(graph, ensure_ascii=False) + '</script>' + tail
     links = ''.join(f'<a lang="{tags[k]}" hreflang="{tags[k]}" href="{paths[k]}"' +
                     (' aria-current="page"' if k == code else '') + f'>{name}</a>' for k, name in names.items())
-    menu = f'''<details id="languages"><summary aria-label="{labels.get('language', 'Language')}">
-<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4" ry="10"/><path d="M2 12h20"/></svg>{code.upper()} ▾</summary><div>{links}</div></details>'''
+    menu = f'''<details id="languages"><summary aria-label="{code.upper()} {labels.get('language', 'Language')}">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4" ry="10"/><path d="M2 12h20"/></svg>{code.upper()} <span aria-hidden="true">▾</span></summary><div>{links}</div></details>'''
     head += marker + alternates + '<link rel="stylesheet" href="/languages.css"/><script defer src="/languages.js"></script>' + marker
     head = head.replace('</head>', '') + '</head>'
     body = body.replace('</nav>', '</nav>' + marker + menu + marker, 1)
