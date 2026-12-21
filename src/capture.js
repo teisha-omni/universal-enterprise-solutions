@@ -87,6 +87,7 @@ export async function onRequestPost({ request, env }) {
     const url = new URL(request.url);
 
     if (request.headers.get('Origin') !== url.origin) {
+      console.info('ues-capture info origin_rejected');
       return reply('Forbidden', 403);
     }
 
@@ -212,6 +213,7 @@ export async function onRequestPost({ request, env }) {
       !allowedHosts.includes(result.hostname) ||
       result.hostname !== url.hostname
     ) {
+      console.warn('ues-capture warning verification_failed');
       return reply('Security verification failed', 403);
     }
 
@@ -354,6 +356,7 @@ Status: Pending Confirmation
     );
 
   } catch {
+    console.error('ues-capture critical processing_failed');
     return reply('Service temporarily unavailable', 503);
   }
 }

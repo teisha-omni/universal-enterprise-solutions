@@ -25,7 +25,7 @@ function mock(t, reply, accepted = true) {
 }
 
 const row = (edgeResponseStatus, count) => ({ count, dimensions: { edgeResponseStatus } });
-const report = (errors = 4, status = 200) => ({ data: { viewer: { zones: [
+const report = (errors = 2, status = 200) => ({ data: { viewer: { zones: [
   { errors: [row(503, errors)], capture: [row(status, 1)], total: [{ count: 20 }] }
 ] } } });
 
@@ -40,21 +40,23 @@ test('production-only cron is independent of retries and fails visibly without s
   assert.equal(calls.length, 0);
 });
 
-test('seven overlapping windows use the backup query and preserve thresholds', async t => {
+test('eight fixed windows use the backup query and preserve thresholds', async t => {
   const { calls, mail } = mock(t, () => report());
   await worker.scheduled(event, env);
-  assert.equal(calls.length, 7);
+  assert.equal(calls.length, 8);
   assert.equal(calls[0].query, readFileSync('scripts/health.py','utf8').split('"""')[3]);
   assert.equal(calls[0].variables.end, '2026-12-20T23:58:00.000Z');
-  assert.equal(calls[6].variables.start, '2026-12-20T21:58:00.000Z');
+  assert.equal(calls[7].variables.start, '2026-12-20T21:58:00.000Z');
   assert.equal(mail.length, 0);
 });
 
-test('one capture failure and a spike trigger a stable alert without visitor data', async t => {
-  const { mail } = mock(t, i => i % 7 === 1 ? report(5, 403) : report());
-  for (const minutes of [0, 15]) {
-    await assert.rejects(worker.scheduled({ ...event, scheduledTime: event.scheduledTime + minutes * 60000 }, env), /capture-server/);
+test('same 403 across the UTC hour uses one provider key despite cron jitter', async t => {
+  const { mail } = mock(t, i => [1,13].includes(i) ? report(0, 403) : report());
+  for (const minutes of [0, 60]) {
+    await assert.rejects(worker.scheduled({ ...event, scheduledTime: event.scheduledTime + minutes * 60010 }, env), /capture-403/);
   }
+  assert.match(mail[0].body, /Warning/);
+  assert.match(mail[0].body, /23:43:00/);
   assert.equal(mail.length, 2);
   assert.equal(mail[0].headers['Idempotency-Key'], mail[1].headers['Idempotency-Key']);
   assert.equal(mail[0].body, mail[1].body);
@@ -65,7 +67,7 @@ test('one capture failure and a spike trigger a stable alert without visitor dat
 test('partial analytics and failed email surface as errors without stopping later windows', async t => {
   const { calls, mail } = mock(t, i => i === 1 ? { errors: [{}] } : report(), false);
   await assert.rejects(worker.scheduled(event, env), /delivery unconfirmed/);
-  assert.equal(calls.length, 7);
+  assert.equal(calls.length, 8);
   assert.match(mail[0].body, /unavailable/);
 });
 
@@ -79,7 +81,7 @@ test('unavailable windows log safe categories without provider details', async t
   const { windows } = JSON.parse(line);
   assert.equal(windows[0].reason, 'access');
   assert.equal(windows[1].reason, 'zone_result');
-  assert.equal(windows[2].serverErrors, 4);
+  assert.equal(windows[2].serverErrors, 2);
 });
 
 test('production deployments keep Worker logs available in the dashboard', () => {
@@ -100,8 +102,37 @@ test('analytics requests never follow redirects and surface 302 as unavailable',
     return i === 1 ? Response.redirect('https://example.invalid/', 302) : report();
   });
   await assert.rejects(worker.scheduled(event, env), /unavailable/);
-  assert.deepEqual(modes, Array(7).fill('manual'));
+  assert.deepEqual(modes, Array(8).fill('manual'));
   const { windows } = JSON.parse(log.mock.calls[0].arguments[0]);
   assert.equal(windows[0].reason, 'http_302');
-  assert.equal(windows[1].serverErrors, 4);
+  assert.equal(windows[1].serverErrors, 2);
+});
+
+test('one failed save is critical even below the site spike threshold', async t => {
+  const { mail } = mock(t, i => i === 1 ? report(1, 503) : report());
+  await assert.rejects(worker.scheduled(event, env), /capture-503/);
+  assert.match(mail[0].body, /Critical.*503/);
+});
+
+test('two adjacent intervals still trigger at five server errors', async t => {
+  const { mail } = mock(t, i => report(i === 8 ? 3 : 2));
+  await assert.rejects(worker.scheduled(event, env), /server/);
+  assert.match(mail[0].body, /Critical/);
+});
+
+test('unsupported content is logged without mailing', async t => {
+  const log = t.mock.method(console, 'log', () => {});
+  const { mail } = mock(t, () => report(0, 415));
+  await worker.scheduled(event, env);
+  assert.equal(mail.length, 0);
+  assert.match(log.mock.calls[0].arguments[0], /unsupported_media_type/);
+});
+
+test('critical delivery precedes an overlapping warning and uses a separate key', async t => {
+  const { mail } = mock(t, i => report(0, i === 1 ? 403 : 503));
+  await assert.rejects(worker.scheduled(event, env), /capture-503/);
+  assert.equal(mail.length, 2);
+  assert.match(mail[0].body, /Critical.*503/);
+  assert.match(mail[1].body, /Warning.*403/);
+  assert.notEqual(mail[0].headers['Idempotency-Key'], mail[1].headers['Idempotency-Key']);
 });

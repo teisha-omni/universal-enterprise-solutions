@@ -41,13 +41,25 @@ After deployment allow up to 15 minutes for propagation. Confirm both
 production triggers in Settings. The existing */5 trigger retries lead
 notifications. The 3,18,33,48 trigger checks analytics at those minutes
 of every UTC hour. The handlers run in separate invocations.
-Verify two consecutive scheduled events with seven ues-health window
+Verify two consecutive scheduled events with eight ues-health window
 results each in Workers Observability. Check for missing windows and
 unsuccessfulPosts. Confirm the five-minute retry events continue separately.
 
-The same thresholds as GitHub apply. Analytics failures also trigger review.
-Resend targets the existing admin inbox with one idempotency key per UTC
-hour and issue combination. Repeated windows can alert in later hours.
+The Worker checks eight consecutive 15-minute intervals ending five minutes
+before the scheduled minute. Adjacent pairs preserve the 30-minute server
+threshold. Five zone 5xx in a pair or any capture 5xx triggers critical mail.
+Unsupported media (415) stays in the diagnostic log. Other unsuccessful
+capture responses trigger warnings. A 403 alone cannot identify a bot.
+Check ues-capture origin_rejected and verification_failed logs at the reported
+time. Requests blocked before the Worker may have no matching log.
+
+Resend deduplicates by status or category and newest affected UTC interval
+during its idempotency period. Separate statuses may produce separate emails.
+Same-status events in one interval share an alert. Older intervals remain in
+ues-health logs. A spike uses the newest contributing interval. Missing
+analytics generates a separate hourly warning. GitHub remains an independent
+fallback with its original thresholds, including 415.
+
 The invocation fails on review conditions even when Resend accepts the
 alert. Check Resend delivery separately. No scheduler can report its own
 complete absence from inside a missed invocation. Keep GitHub enabled.
