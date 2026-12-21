@@ -19,6 +19,13 @@
       "database_id": "00000000-0000-0000-0000-000000000000"
     }
   ],
+  "previews": {
+    "vars": {
+      "ENVIRONMENT": "preview",
+      "CAPTURE_ENABLED": "false"
+    },
+    "d1_databases": []
+  },
   "env": {
     "staging": {
       "name": "universal-enterprise-solutions-staging",
