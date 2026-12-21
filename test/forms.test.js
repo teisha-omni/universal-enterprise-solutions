@@ -15,7 +15,7 @@ test('both forms default to disabled, same-origin POST when scripts fail', () =>
     assert.match(tag, /action="\/api\/capture"/);
     assert.doesNotMatch(form, /formmethod|formaction/i);
     assert.match(form, /<button[^>]*type="submit"[^>]*\bdisabled\b/);
-    assert.match(form, /data-form-fallback>[^<]+/);
+    assert.match(form, /data-form-fallback>[^<]+<a href="tel:[^"]+">.*<a href="mailto:/);
   }
 });
 
@@ -44,7 +44,7 @@ for (const kind of ['lead', 'subscriber']) {
     };
     const window = {};
     runInNewContext(script, {
-      window, URLSearchParams, location: { search: '' },
+      window, AbortSignal, URLSearchParams, location: { search: '' },
       document: {
         querySelector: () => null, querySelectorAll: () => [form],
         createElement: () => ({ style: {} }), referrer: '',
@@ -55,7 +55,7 @@ for (const kind of ['lead', 'subscriber']) {
         return Response.json({ ok: true });
       },
     });
-    assert.equal(fallback.hidden, true);
+    assert.ok(!fallback.hidden);
     let prevented = 0;
     const event = { preventDefault() { prevented++; } };
     await submit(event);
@@ -63,9 +63,15 @@ for (const kind of ['lead', 'subscriber']) {
     assert.equal(requests.length, 0);
 
     window.turnstile = { render: () => 0, getResponse: () => 'synthetic', reset() {} };
+    assert.match(status.textContent, /contact links/);
     window.initializeTurnstile();
+    window.turnstile.getResponse = () => { throw new Error('widget unavailable'); };
     await submit(event);
-    assert.equal(prevented, 2);
+    assert.equal(requests.length, 0);
+    assert.match(status.textContent, /call or email/);
+    window.turnstile.getResponse = () => 'synthetic';
+    await submit(event);
+    assert.equal(prevented, 3);
     assert.equal(requests.length, 1);
     assert.equal(requests[0].url, '/api/capture');
     assert.equal(requests[0].method, 'POST');
