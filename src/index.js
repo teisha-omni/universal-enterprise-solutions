@@ -1,5 +1,5 @@
 
-import { onRequestPost } from './capture.js';
+import { onRequestPost, reconcile } from './capture.js';
 import { handleNewsletter } from './newsletter.js';
 
 const canonical = 'https://universalenterprisesolutions.com';
@@ -8,6 +8,9 @@ const publicPaths = new Set([
 ]);
 
 export default {
+  async scheduled(event, env) {
+    if (env.ENVIRONMENT === "production") await reconcile(env, event.scheduledTime);
+  },
 
   async fetch(request, env) {
 
