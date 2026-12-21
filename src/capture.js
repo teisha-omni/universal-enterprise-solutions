@@ -249,7 +249,7 @@ export async function onRequestPost({ request, env }) {
         email,
         val('interest'),
         attribution,
-        'ues-web-v1',
+        'ues-web-v2',
         'UES Website'
       ).run();
 
@@ -328,7 +328,7 @@ Status: Pending Confirmation
         env.DB.prepare(`INSERT INTO leads
           (email,name,organization,phone,inquiry_type,location,budget,overview,
            attribution,consent_version,submission_key,is_test)
-          VALUES (?,?,?,?,?,?,?,?,?,'ues-web-v1',?,?)
+          VALUES (?,?,?,?,?,?,?,?,?,'ues-web-v2',?,?)
           ON CONFLICT(submission_key) DO NOTHING RETURNING id`)
           .bind(...fields, attribution, key, email === env.LEAD_TEST_EMAIL?.trim().toLowerCase() ? 1 : 0),
         env.DB.prepare(`INSERT INTO lead_notifications(lead_id,kind,recipient_hash)

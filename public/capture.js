@@ -125,11 +125,8 @@ forms.forEach(form => {
       form.reset();
       submissionId = undefined;
 
-      window.dataLayer?.push({
-        event: data.kind === 'subscriber'
-          ? 'subscription_request'
-          : 'generate_lead'
-      });
+      window.dispatchEvent?.(new Event(data.kind === "subscriber"
+        ? "ues:subscription-request" : "ues:lead"));
 
     } catch {
       status.textContent =

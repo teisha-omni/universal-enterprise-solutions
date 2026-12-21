@@ -47,12 +47,24 @@ Review applicable jurisdictions, vendor terms, transfers, rights, retention and 
 Cloudflare collection needs prior consent. If required, disable automatic injection
 and gate collection before launch. Check newsletter token pages for unwanted telemetry.
 
-No Google adapter is installed. Keep the inactive panel until a separate GA release.
-Before enablement update the notice for provider, purposes, identifiers, recipients,
-storage duration and withdrawal. Set a new consent key when purposes change.
-Only pass a reviewed adapter to preferences on production. Its start method may load GA
-only after acceptance. Its stop method must halt collection, clear GA cookies across
-applicable paths/domains and prevent further requests. Exclude forms, query strings,
-newsletter tokens, personal data, advertising and enhanced measurement.
-Test fresh load, dismissal, rejection, withdrawal across tabs, blocked storage, keyboard,
-mobile and preview hosts. Inspect network and cookies with a real adapter before activation.
+## UES-WS01-007 review candidate
+
+The draft branch enables the adapter. Hold merge and deployment for separate approval.
+Only the canonical production origin and eligible public paths may start GA4 after
+opt-in. Keep newsletter token pages and preview hosts excluded. Do not install a
+second tag or GTM container. Form records use ues-web-v2 and optional analytics
+uses the independent ues.ga.v2 preference.
+
+GA4 stream G-RTGNHTWQ26 showed Enhanced Measurement off, two-month event and user
+retention with reset off, and one tag destination. Ads personalization was disabled
+in all regions. Email and 30 query keys have redaction enabled. Tag Manager version 2
+disables automatic user data detection and six automatic event types.
+
+Run `python test/privacy_browser.py` for both switch positions and
+`python test/ga4_replay.py /path/to/tag.js` with the matching Google tag snapshot.
+Use intercepted synthetic traffic only. Verify sanitized URLs, one page view,
+90-day cookies and no collection before consent or after cross-tab withdrawal.
+Stop rollout if any check fails. After an approved launch, verify one page view
+per load in Realtime and distinguish signup requests from confirmed
+subscriptions and PDF clicks from completed downloads. Stop rollout if any check fails.
+Rollback by restoring the prior Worker version and checking no Google script loads on refresh.

@@ -1,6 +1,9 @@
-// No analytics adapter ships in this release. Future adapters must support withdrawal.
+import { analytics } from './analytics.js';
+
+// Only eligible production pages can start analytics after opt-in.
+const enableGA4 = true;
 export function preferences(adapter = null) {
-  const key = 'ues.ga.v1';
+  const key = 'ues.ga.v2';
   const eligible = adapter && location.origin === 'https://universalenterprisesolutions.com'
     && ['/', '/sitemap', '/privacy'].includes(location.pathname);
   const panel = document.createElement('section');
@@ -10,13 +13,28 @@ export function preferences(adapter = null) {
     <style>
       #ues-options button, #ues-manage {font:inherit;color:#142b45;background:white;border:1px solid #142b45;padding:.65rem 1rem;margin:.3rem;cursor:pointer}
       #ues-options button:focus-visible,#ues-manage:focus-visible {outline:3px solid #995400;outline-offset:2px}
-      #ues-options {max-width:min(28rem,85vw);padding:1rem;background:white;color:#142b45;border:0}
+      #ues-options {
+        box-sizing:border-box;width:min(31rem,92vw);max-height:90dvh;overflow:auto;
+        padding:clamp(1rem,4vw,1.75rem);margin:auto;text-align:left;
+        background:white;color:#142b45;border:0;border-top:4px solid #b7985f;
+        box-shadow:0 12px 48px #071b3033;overflow-wrap:anywhere
+      }
+      #ues-title {font:normal clamp(1.5rem,5vw,2rem)/1.15 Georgia,serif;letter-spacing:normal;margin:0}
+      #ues-options p {font:1rem/1.5 system-ui;margin:.8rem 0;color:inherit}
+      #ues-options [role=status] {font-weight:600}
+      #ues-options div:not([hidden]) {display:flex;gap:.75rem;margin:1rem 0}
+      #ues-options div button {flex:1;margin:0;background:#142b45;color:white;padding:.75rem .25rem}
+      #ues-options div button:hover {background:#274a6c}
+      #ues-options button {min-height:44px}
+      #ues-options > button {float:right;margin:0}
+      #ues-options > a {display:inline-block;line-height:44px;text-decoration:underline}
       #ues-options::backdrop {background:#142b4580}
     </style>
     <button id="ues-manage" type="button">Manage preferences</button>
     <dialog id="ues-options" aria-labelledby="ues-title">
       <h2 id="ues-title">Analytics preferences</h2>
-      <p>This choice covers optional Google Analytics cookies for measuring page visits. Cloudflare Web Analytics and security checks operate separately. Your choice does not affect forms or subscriptions.</p>
+      <p class="ues-question">Allow Google Analytics cookies for up to 90 days to measure page visits, referrals, inquiry and newsletter requests and capability statement clicks?</p>
+      <p class="ues-details">You can change your choice at any time. Cloudflare Web Analytics and security checks operate separately. Your choice does not affect forms or subscriptions.</p>
       <p role="status"></p>
       <div><button type="button">Accept</button><button type="button">Reject</button></div>
       <a href="/privacy" style="color:#00568a">Privacy notice</a>
@@ -29,6 +47,8 @@ export function preferences(adapter = null) {
   manage.onclick = () => dialog.showModal();
   close.onclick = () => dialog.close();
   if (!eligible) {
+    dialog.querySelector('.ues-question').hidden = true;
+    dialog.querySelector('.ues-details').textContent = 'Cloudflare Web Analytics and security checks operate separately.';
     status.textContent = 'Google Analytics is off. No action is needed.';
     accept.parentElement.hidden = true;
     return;
@@ -68,7 +88,7 @@ export function preferences(adapter = null) {
   window.addEventListener('pageshow', () => apply(read()));
   const choice = read();
   apply(choice);
-  if (choice !== 'yes' && choice !== 'no') manage.click();
+  if (location.pathname !== '/privacy' && choice !== 'yes' && choice !== 'no') manage.click();
 }
 
-preferences();
+preferences(enableGA4 ? analytics : null);
