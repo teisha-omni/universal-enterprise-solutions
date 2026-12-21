@@ -1,0 +1,21 @@
+#languages {position:relative;flex:none}
+#languages summary {cursor:pointer;display:flex;align-items:center;gap:5px;font:14px system-ui;min-height:44px}
+#languages summary::-webkit-details-marker {display:none}
+#languages div {position:absolute;right:0;top:100%;min-width:155px;background:#0c2035;border:1px solid #c5a66e;max-height:65vh;overflow:auto}
+#languages a {display:block;padding:12px 18px;text-decoration:none}
+#languages a:is(:hover,:focus,[aria-current]) {color:#f4d59b;text-decoration:underline}
+#suggestion {display:block;width:fit-content;margin:6px auto;color:inherit;text-decoration:underline}
+html:not(:lang(en)) body {overflow-wrap:anywhere}
+html:not(:lang(en)) .hero h1 {font-size:clamp(36px,6.6vw,98px)}
+html:not(:lang(en)) .hero-content {padding-top:160px;padding-bottom:130px}
+@media(max-width:1200px){
+ .nav {position:relative;gap:12px}
+ .nav nav {display:none;position:absolute;top:100%;left:0;right:0;background:#0c2035;padding:24px;flex-direction:column;align-items:start;max-height:65vh;overflow:auto}
+ .nav nav.open {display:flex}
+ .nav .menu {display:block;margin-left:auto}
+}
+@media(max-width:520px){
+ .nav .brand small {display:none}
+ .nav .menu {padding:10px}
+ html:not(:lang(en)) .hero-content {padding-top:125px}
+}

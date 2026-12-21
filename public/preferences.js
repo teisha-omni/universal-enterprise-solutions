@@ -5,7 +5,7 @@ const enableGA4 = true;
 export function preferences(adapter = null) {
   const key = 'ues.ga.v2';
   const eligible = adapter && location.origin === 'https://universalenterprisesolutions.com'
-    && ['/', '/sitemap', '/privacy'].includes(location.pathname);
+    && ['/', '/es/', '/fr/', '/de/', '/pt/', '/zh/', '/ja/', '/sitemap', '/privacy'].includes(location.pathname);
   const panel = document.createElement('section');
   panel.setAttribute('aria-label', 'Privacy choices');
   panel.style.cssText = 'background:white;color:#142b45;text-align:center;padding:1rem;font:1rem/1.5 system-ui';
@@ -44,12 +44,21 @@ export function preferences(adapter = null) {
   const [manage, accept, reject, close] = panel.querySelectorAll('button');
   const dialog = panel.querySelector('dialog');
   const status = panel.querySelector('[role=status]');
+  const labels = JSON.parse(document.body.dataset?.labels || '{}');
+  if (labels.heading) {
+    panel.setAttribute('aria-label', labels.heading);
+    for (const [element, key] of [[manage,'manage'],[accept,'accept'],[reject,'reject'],[close,'close'],
+      [dialog.querySelector('a'),'privacy'],[dialog.querySelector('h2'),'heading'],
+      [dialog.querySelector('.ues-question'),'question'],[dialog.querySelector('.ues-details'),'details']]) {
+      element.textContent = labels[key];
+    }
+  }
   manage.onclick = () => dialog.showModal();
   close.onclick = () => dialog.close();
   if (!eligible) {
     dialog.querySelector('.ues-question').hidden = true;
-    dialog.querySelector('.ues-details').textContent = 'Cloudflare Web Analytics and security checks operate separately.';
-    status.textContent = 'Google Analytics is off. No action is needed.';
+    dialog.querySelector('.ues-details').textContent = labels.details || 'Cloudflare Web Analytics and security checks operate separately.';
+    status.textContent = labels.off || 'Google Analytics is off. No action is needed.';
     accept.parentElement.hidden = true;
     return;
   }
@@ -63,7 +72,7 @@ export function preferences(adapter = null) {
       if (allowed) adapter.start();
       else adapter.stop();
     }
-    status.textContent = allowed ? 'Google Analytics is on.' : 'Google Analytics is off.';
+    status.textContent = allowed ? labels.on || 'Google Analytics is on.' : labels.off || 'Google Analytics is off.';
   }
   function read() {
     if (blocked) return null;
@@ -76,7 +85,7 @@ export function preferences(adapter = null) {
     } catch {
       blocked = true;
       apply(null);
-      status.textContent = 'Choice could not be saved. Analytics is off here. Clear site data to remove any previous choice.';
+      status.textContent = labels.error || 'Choice could not be saved. Analytics is off here. Clear site data to remove any previous choice.';
       return;
     }
     apply(choice);
