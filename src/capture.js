@@ -1,8 +1,8 @@
 
 import { requestConfirmation } from './newsletter.js';
 
-const ADMIN = 'teisha@agdynamix.com';
-const DOMAIN = 'universalenterprisesolutions.com';
+export const ADMIN = 'teisha@agdynamix.com';
+export const DOMAIN = 'universalenterprisesolutions.com';
 
 const escapeHtml = value =>
   String(value ?? '').replace(/[&<>"']/g, c => ({
@@ -33,7 +33,7 @@ function template(title, body) {
     </div>`;
 }
 
-async function sendEmail(env, message, key) {
+export async function sendEmail(env, message, key) {
   try {
     if (!env.RESEND_API_KEY) {
       throw new Error('Missing credentials');

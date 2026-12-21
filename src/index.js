@@ -1,3 +1,4 @@
+import { HEALTH_CRON, monitor } from './health.js';
 
 import { onRequestPost, reconcile } from './capture.js';
 import { handleNewsletter } from './newsletter.js';
@@ -9,7 +10,10 @@ const publicPaths = new Set([
 
 export default {
   async scheduled(event, env) {
-    if (env.ENVIRONMENT === "production") await reconcile(env, event.scheduledTime);
+    if (env.ENVIRONMENT !== 'production') return;
+    if (event.cron === HEALTH_CRON) return monitor(env, event.scheduledTime);
+    if (event.cron === '*/5 * * * *') return reconcile(env, event.scheduledTime);
+    throw new Error('Unexpected production cron trigger');
   },
 
   async fetch(request, env) {
