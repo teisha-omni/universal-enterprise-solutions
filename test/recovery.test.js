@@ -48,7 +48,7 @@ function setup(t) {
     body:JSON.stringify({kind:'lead',name:'Sample',overview:'Example',email,
       turnstileToken:'mock',consent:'yes',submissionId,is_test:1})
   }),env);
-  const tick = (hour=12) => worker.scheduled({scheduledTime:Date.UTC(2026,11,20,hour)},env);
+  const tick = (hour=12) => worker.scheduled({cron:'*/5 * * * *',scheduledTime:Date.UTC(2026,11,20,hour)},env);
   return {db,submit,requests,reject,tick};
 }
 
