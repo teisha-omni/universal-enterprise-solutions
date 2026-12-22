@@ -10,15 +10,15 @@ permissions:
 jobs:
   mobile:
     runs-on: ubuntu-latest
+    container: mcr.microsoft.com/playwright/python:v1.56.0-noble
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
         engine: [chromium, webkit]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - run: python3 -m pip install playwright==1.56.0
-      - run: python3 -m playwright install --with-deps ${{ matrix.engine }}
       - run: python3 scripts/public_check.py ${{ matrix.engine }}
