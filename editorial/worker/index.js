@@ -93,7 +93,9 @@ export async function run(
   lookup = research,
 ) {
   if (!["review", "delivery"].includes(env.MODE)) return;
-  const { DB, ADDRESS, REVIEWER, ORIGIN } = env;
+  const { DB, REVIEWER, ORIGIN } = env;
+  const ADDRESS =
+    env.ADDRESS?.trim() && [env.ADDRESS, env.PHONE].filter(Boolean).join(" · ");
   if (
     !ADDRESS?.trim() ||
     !env.RESEND_API_KEY ||
@@ -140,11 +142,38 @@ export async function run(
       ).all()
     ).results;
     for (const row of due) {
-      if (!approvals.has(row.preview)) continue;
       if (!row.approved && now.getTime() >= row.release_after + day) continue;
-      const issueData = await inspect(row);
-      if (issueData.digest !== row.preview) continue;
-      await dispatch(row, issueData);
+      const choices = [...approvals].filter((key) =>
+        key.startsWith(row.issue_date + ":"),
+      );
+      if (choices.length) {
+        if (choices.length !== 1 || approvals.has(row.preview))
+          throw Error("Conflicting weekly selections");
+        const digest = choices[0].slice(11);
+        const reserve = await sql(
+          "SELECT * FROM insights_reserves WHERE batch=? AND preview=?",
+          row.batch,
+          digest,
+        ).first();
+        if (!reserve || (row.approved && row.approved !== digest)) continue;
+        const data = await inspect(reserve);
+        if (data.digest !== digest) continue;
+        const used = await sql(
+          "SELECT issue_date FROM insights_issues WHERE approved=?",
+          digest,
+        ).first();
+        if (used && used.issue_date !== row.issue_date) continue;
+        await dispatch(row, data);
+      } else {
+        if (
+          !approvals.has(row.preview) ||
+          (row.approved && row.approved !== row.preview)
+        )
+          continue;
+        const issueData = await inspect(row);
+        if (issueData.digest !== row.preview) continue;
+        await dispatch(row, issueData);
+      }
       break;
     }
   }
@@ -154,14 +183,26 @@ export async function run(
   if (latest?.start == null || now.getTime() >= latest.start + 4 * week) {
     const { sources } = await lookup(now);
     const first = (
-      await sql("SELECT COUNT(*) AS n FROM insights_issues").first()
+      await sql(
+        "SELECT (SELECT COUNT(*) FROM insights_issues)+(SELECT COUNT(*) FROM insights_reserves) AS n",
+      ).first()
     ).n;
     const batch = now.getTime();
     await DB.batch(
-      Array.from({ length: 4 }, (_, i) => {
+      Array.from({ length: 6 }, (_, i) => {
         const when = batch + (i + 1) * week;
         const date = new Date(when).toISOString().slice(0, 10);
         const [topic, ...text] = calendar[(first + i) % calendar.length];
+        if (i >= 4) {
+          const key = batch + "-bonus-" + (i - 3);
+          const extra = { fields: [topic, ...text], sources };
+          return sql(
+            "INSERT OR IGNORE INTO insights_reserves(issue_date,copy,batch) VALUES(?,?,?)",
+            key,
+            JSON.stringify(extra),
+            batch,
+          );
+        }
         const copy = { fields: [date + " / " + topic, ...text], sources };
         return sql(
           "INSERT OR IGNORE INTO insights_issues(issue_date,copy,batch,release_after) VALUES(?,?,?,?)",
@@ -179,8 +220,13 @@ export async function run(
       now.getTime(),
     ).all()
   ).results;
+  const reserves = (
+    await sql(
+      "SELECT * FROM insights_reserves WHERE batch=(SELECT MAX(batch) FROM insights_issues) ORDER BY issue_date",
+    ).all()
+  ).results;
   const previews = [];
-  for (const row of rows) {
+  for (const row of [...rows, ...reserves]) {
     const data = await inspect(row);
     if (data.digest !== row.preview) previews.push({ ...data, row });
   }
@@ -189,23 +235,22 @@ export async function run(
   await mail(env, "review-" + key, {
     to: [REVIEWER],
     subject:
-      "[Review] UES Insights • " +
-      previews.length +
-      " weekly draft(s) from " +
-      previews[0].row.issue_date,
+      "[Review] UES Insights • " + previews.length + " drafts for review",
     html:
-      "<p>Check the sources and mailing address. Approve each edition separately by its reference. Unapproved editions are skipped. Replies do not trigger delivery.</p>" +
+      "<p>Check the sources and mailing address. Approve each edition separately by its reference. For a replacement, specify the weekly date and the bonus reference instead of the original. Each bonus can fill one slot. Unapproved editions are skipped. Replies do not trigger delivery.</p>" +
       previews
         .map(
           (p) =>
-            `<hr><h2>${p.row.issue_date} · ${escape(p.subject)}</h2>${p.html}<p>Approval reference</p><code>${p.digest}</code>`,
+            `<hr><h2>${p.row.release_after ? p.row.issue_date : "Bonus " + p.row.issue_date.slice(-1)} · ${escape(p.subject)}</h2>${p.html}<p>Approval reference</p><code>${p.digest}</code>`,
         )
         .join(""),
   });
   await DB.batch(
     previews.map(({ digest, row }) =>
       sql(
-        "UPDATE insights_issues SET preview=? WHERE issue_date=? AND copy=?",
+        row.release_after
+          ? "UPDATE insights_issues SET preview=? WHERE issue_date=? AND copy=?"
+          : "UPDATE insights_reserves SET preview=? WHERE issue_date=? AND copy=?",
         digest,
         row.issue_date,
         row.copy,
@@ -226,7 +271,7 @@ export async function run(
           digest,
           issue_date,
           row.copy,
-          digest,
+          row.preview,
         ),
         sql(
           `INSERT OR IGNORE INTO insights_delivery(issue_date,subscriber,generation,token,state)

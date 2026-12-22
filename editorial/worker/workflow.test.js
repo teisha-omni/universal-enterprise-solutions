@@ -59,7 +59,7 @@ test("review, approval, consent, idempotency, unsubscribe and report", async (t)
   await tick();
   await tick();
   assert.equal(messages.length, 1);
-  assert.equal(new Set(messages[0].html.match(/[a-f0-9]{64}/g)).size, 4);
+  assert.equal(new Set(messages[0].html.match(/[a-f0-9]{64}/g)).size, 6);
   for (const date of ["2027-01-11", "2027-01-18", "2027-01-25", "2027-02-01"])
     assert.ok(messages[0].html.includes(date));
   assert.match(messages[0].html, /&lt;Rule&gt;/);
@@ -88,7 +88,7 @@ test("review, approval, consent, idempotency, unsubscribe and report", async (t)
   await worker.fetch(new Request(link, { method: "POST" }), env);
   assert.equal(status(), "Unsubscribed");
   db.exec(
-    "UPDATE subscribers SET status='Confirmed',unsubscribe_token_hash='new' WHERE id=1",
+    "UPDATE subscribers SET status='Confirmed',unsubscribed_at=NULL,unsubscribe_token_hash='new' WHERE id=1",
   );
   await worker.fetch(new Request(link, { method: "POST" }), env);
   assert.equal(status(), "Confirmed");
@@ -124,6 +124,22 @@ test("review, approval, consent, idempotency, unsubscribe and report", async (t)
   clock = new Date(clock.getTime() + 7 * 86400000);
   await tick();
   assert.equal(messages.length, 5);
+  const extra = db
+    .prepare(
+      "SELECT * FROM insights_reserves ORDER BY batch DESC,issue_date LIMIT 1",
+    )
+    .get();
+  env.APPROVED_DIGESTS = "2027-02-15:" + extra.preview;
+  clock = new Date(clock.getTime() + 7 * 86400000);
+  await tick();
+  assert.equal(messages.length, 6);
+  assert.equal(messages[5].subject, JSON.parse(extra.copy).fields[1]);
+  await tick();
+  assert.equal(messages.length, 7);
+  env.APPROVED_DIGESTS = "2027-02-22:" + extra.preview;
+  clock = new Date(clock.getTime() + 7 * 86400000);
+  await tick();
+  assert.equal(messages.length, 7);
 });
 test("disabled and unavailable sources", async () => {
   await run({ MODE: "off" });
