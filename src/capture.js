@@ -1,3 +1,4 @@
+import { capacity } from './capacity.js';
 
 import { requestConfirmation } from './newsletter.js';
 
@@ -464,6 +465,7 @@ export async function reconcile(env, scheduledTime) {
     WHERE state='failed'`).first();
   const date = new Date(scheduledTime);
   if (date.getUTCHours() === 16 && date.getUTCMinutes() === 0) {
+    const newsletter = await capacity(env.DB);
     const counts = await env.DB.prepare(`SELECT count(*) AS leads,
       sum(CASE WHEN (SELECT count(*) FROM lead_notifications n
         WHERE n.lead_id=l.id AND state IN ('accepted','cancelled'))<2 THEN 1 ELSE 0 END) AS incomplete
@@ -471,8 +473,8 @@ export async function reconcile(env, scheduledTime) {
         AND created_at>=datetime('now','-1 day')`).first();
     const sent = await sendEmail(env, {
       from: `UES Notifications <notifications@${DOMAIN}>`, to: [ADMIN],
-      subject: 'UES daily lead reconciliation',
-      text: `Past 24 hours: ${counts.leads} tracked non-test inquiries, ${counts.incomplete || 0} with pending or failed notifications. Total failed notifications including tests: ${failures.n}. Check D1 and Resend for delivery.`
+      subject: 'UES daily lead reconciliation' + newsletter.suffix,
+      text: `Past 24 hours: ${counts.leads} tracked non-test inquiries, ${counts.incomplete || 0} with pending or failed notifications. Total failed notifications including tests: ${failures.n}. Check D1 and Resend for delivery.\n\n${newsletter.text}`
     }, 'lead-summary-' + date.toISOString().slice(0,10));
     if (!sent) throw new Error('Lead reconciliation email failed');
   }
