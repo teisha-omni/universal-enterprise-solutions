@@ -63,9 +63,17 @@ function layout(fields, headings, resources, closing) {
   <tr><td bgcolor="#ffffff" style="background-color:#ffffff;color:#282e35;padding:30px 7%;font:17px/1.65 ${sans}">
     <h1 style="color:#132d42;font:bold 37px/1.09 ${serif};letter-spacing:-1px;margin:0 0 18px">${title}</h1>
     <p style="font:italic 21px/1.48 ${serif};margin:0 0 24px;color:#394854">${intro}</p>
-    ${sections.slice(0,3).map((text,i)=>`<h2 style="border-top:1px solid #dfd4bf;padding-top:16px;margin:24px 0 6px;font:bold 24px/1.22 ${serif};color:#132d42"><i style="color:#886026;font-weight:normal">0${i+1}</i> &nbsp;${headings[i]}</h2><p style="margin:0">${text}</p>`).join("")}
-    <div style="background-color:#faf4e8;color:#302b24;border-left:4px solid #b78c46;padding:18px;margin:26px 0"><strong style="display:block;letter-spacing:1.4px;text-transform:uppercase;font:bold 13px/1.5 ${sans};color:#74501b">${headings[3]}</strong>${sections[3]}</div>
+    ${sections.slice(0,3).map((text,i)=>{
+      const split=text.indexOf(" | ")
+      const heading=split>0?text.slice(0,split):headings[i]
+      const body=split>0?text.slice(split+3):text
+      return `<h2 style="border-top:1px solid #dfd4bf;padding-top:16px;margin:24px 0 6px;font:bold 24px/1.22 ${serif};color:#132d42"><i style="color:#886026;font-weight:normal">0${i+1}</i> &nbsp;${heading}</h2><p style="margin:0">${body}</p>`
+    }).join("")}
+    <div style="background-color:#faf4e8;color:#302b24;border-left:4px solid #b78c46;padding:18px;margin:26px 0"><strong style="display:block;letter-spacing:1.4px;text-transform:uppercase;font:bold 13px/1.5 ${sans};color:#74501b">${headings[3]}</strong>${sections[3].split(" | ").map(item=>`<div style="margin-top:8px">✓ &nbsp;${item}</div>`).join("")}</div>
     ${resources}
+    <div style="border-top:2px solid #bd9656;margin-top:28px;padding-top:18px">
+      <a href="https://teishamechetti.com/" style="color:#142e44;text-decoration:none;font:italic 26px/1.35 ${serif}">Teisha Mechetti<br><span style="font:bold 15px/1.7 ${sans};color:#175476;text-decoration:underline">Visit teishamechetti.com →</span></a>
+    </div>
   </td></tr>
   <tr><td bgcolor="#f1f3f4" style="background-color:#f1f3f4;color:#364651;padding:20px 7%;font:14px/1.6 ${sans}">${closing}</td></tr></table>`;
 }

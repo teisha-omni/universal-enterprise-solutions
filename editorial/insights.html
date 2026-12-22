@@ -22,14 +22,14 @@ const byId=id=>document.getElementById(id)
 const labels=['Edition','Subject','Inbox preview','Headline','Introduction','Contracting','Compliance','Project delivery','Action for this month']
 const sample=[
 'Issue 01  /  Federal contracting',
-'Before you bid, check these three things',
-'A short review can save your team days of proposal work.',
-'Is this contract worth a bid?',
-'Imagine a solicitation closes in ten days. Your team can deliver the work, but the buyer requires an on-site visit. Before anyone starts writing, use these three checks to decide whether to proceed.',
-'Open the original notice on SAM.gov and check every amendment. Find the site visit date and whether attendance is mandatory. If the date has passed, check for a written change before committing proposal hours.',
-'Make a table with one row per mandatory requirement. Record the solicitation section, the evidence you can provide and the person responsible. Send unresolved questions through the channel the buyer specifies before the question deadline.',
-'Work backward from the submission time, including its time zone. Reserve time to check file sizes, signatures and portal access. Assign a second person to verify the submission receipt.',
-'Choose one open opportunity. Give your team 20 minutes to identify the biggest eligibility risk and name the person who will resolve it. Set a decision deadline before drafting begins.'
+'Would you spend $2,400 to pursue this contract?',
+'One eligibility check could save your team 32 hours.',
+'Is this bid worth $2,400 of your team’s time?',
+'Imagine a facilities contract closes in ten days. Your team can do the work, but the site visit was yesterday. Before you commit anyone to writing, find out whether you can still compete.',
+'32 hours × $75 = $2,400 | Your estimator expects 12 hours of work. A writer needs 16 and a reviewer needs four. At an illustrative fully loaded cost of $75 an hour, the proposal will cost $2,400 before travel. Spend the first 20 minutes checking eligibility.',
+'Find the exact wording | Open the solicitation and its amendments. If attendance was mandatory and your team missed the visit, pause. Check for an official amendment allowing another visit. If the wording is unclear, use the buyer’s designated question channel before the deadline.',
+'Decide what justifies the cost | Suppose winning would leave $12,000 after delivery costs, before proposal costs. At a 20% chance of winning, the expected return is $2,400. That just covers the bid. At 10%, the expected return falls to $1,200, leaving a $1,200 shortfall. Use your own comparable bids to estimate the odds.',
+'Record the clause that confirms eligibility. | Add up proposal hours and expenses. | Name the person who will make the bid decision and set a deadline.'
 ]
 const inputs=labels.map((label,i)=>{
  const wrapper=document.createElement('label'), field=document.createElement(i<4?'input':'textarea')
@@ -57,9 +57,17 @@ function layout(fields, headings, resources, closing) {
   <tr><td bgcolor="#ffffff" style="background-color:#ffffff;color:#282e35;padding:30px 7%;font:17px/1.65 ${sans}">
     <h1 style="color:#132d42;font:bold 37px/1.09 ${serif};letter-spacing:-1px;margin:0 0 18px">${title}</h1>
     <p style="font:italic 21px/1.48 ${serif};margin:0 0 24px;color:#394854">${intro}</p>
-    ${sections.slice(0,3).map((text,i)=>`<h2 style="border-top:1px solid #dfd4bf;padding-top:16px;margin:24px 0 6px;font:bold 24px/1.22 ${serif};color:#132d42"><i style="color:#886026;font-weight:normal">0${i+1}</i> &nbsp;${headings[i]}</h2><p style="margin:0">${text}</p>`).join("")}
-    <div style="background-color:#faf4e8;color:#302b24;border-left:4px solid #b78c46;padding:18px;margin:26px 0"><strong style="display:block;letter-spacing:1.4px;text-transform:uppercase;font:bold 13px/1.5 ${sans};color:#74501b">${headings[3]}</strong>${sections[3]}</div>
+    ${sections.slice(0,3).map((text,i)=>{
+      const split=text.indexOf(" | ")
+      const heading=split>0?text.slice(0,split):headings[i]
+      const body=split>0?text.slice(split+3):text
+      return `<h2 style="border-top:1px solid #dfd4bf;padding-top:16px;margin:24px 0 6px;font:bold 24px/1.22 ${serif};color:#132d42"><i style="color:#886026;font-weight:normal">0${i+1}</i> &nbsp;${heading}</h2><p style="margin:0">${body}</p>`
+    }).join("")}
+    <div style="background-color:#faf4e8;color:#302b24;border-left:4px solid #b78c46;padding:18px;margin:26px 0"><strong style="display:block;letter-spacing:1.4px;text-transform:uppercase;font:bold 13px/1.5 ${sans};color:#74501b">${headings[3]}</strong>${sections[3].split(" | ").map(item=>`<div style="margin-top:8px">✓ &nbsp;${item}</div>`).join("")}</div>
     ${resources}
+    <div style="border-top:2px solid #bd9656;margin-top:28px;padding-top:18px">
+      <a href="https://teishamechetti.com/" style="color:#142e44;text-decoration:none;font:italic 26px/1.35 ${serif}">Teisha Mechetti<br><span style="font:bold 15px/1.7 ${sans};color:#175476;text-decoration:underline">Visit teishamechetti.com →</span></a>
+    </div>
   </td></tr>
   <tr><td bgcolor="#f1f3f4" style="background-color:#f1f3f4;color:#364651;padding:20px 7%;font:14px/1.6 ${sans}">${closing}</td></tr></table>`;
 }
@@ -81,7 +89,7 @@ function download(ext,content){
 }
 byId('save').onclick=()=>download('json',JSON.stringify(values(),null,2))
 byId('html').onclick=()=>download('html',email())
-byId('plain').onclick=()=>download('txt',['UES Insights',...values().map((s,i)=>i>=5?labels[i]+'\n'+s:s),url,'DRAFT · DO NOT SEND',footer].join('\n\n'))
+byId('plain').onclick=()=>download('txt',['UES Insights',...values().map((s,i)=>i>=5?labels[i]+'\n'+s:s),url,'Teisha Mechetti · https://teishamechetti.com/','DRAFT · DO NOT SEND',footer].join('\n\n'))
 byId('load').onclick=()=>byId('file').click()
 byId('file').onchange=async e=>{
  try{

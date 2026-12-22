@@ -1,13 +1,13 @@
 const sample=[
 'Issue 01  /  Federal contracting',
-'Before you bid, check these three things',
-'A short review can save your team days of proposal work.',
-'Is this contract worth a bid?',
-'Imagine a solicitation closes in ten days. Your team can deliver the work, but the buyer requires an on-site visit. Before anyone starts writing, use these three checks to decide whether to proceed.',
-'Open the original notice on SAM.gov and check every amendment. Find the site visit date and whether attendance is mandatory. If the date has passed, check for a written change before committing proposal hours.',
-'Make a table with one row per mandatory requirement. Record the solicitation section, the evidence you can provide and the person responsible. Send unresolved questions through the channel the buyer specifies before the question deadline.',
-'Work backward from the submission time, including its time zone. Reserve time to check file sizes, signatures and portal access. Assign a second person to verify the submission receipt.',
-'Choose one open opportunity. Give your team 20 minutes to identify the biggest eligibility risk and name the person who will resolve it. Set a decision deadline before drafting begins.'
+'Would you spend $2,400 to pursue this contract?',
+'One eligibility check could save your team 32 hours.',
+'Is this bid worth $2,400 of your team’s time?',
+'Imagine a facilities contract closes in ten days. Your team can do the work, but the site visit was yesterday. Before you commit anyone to writing, find out whether you can still compete.',
+'32 hours × $75 = $2,400 | Your estimator expects 12 hours of work. A writer needs 16 and a reviewer needs four. At an illustrative fully loaded cost of $75 an hour, the proposal will cost $2,400 before travel. Spend the first 20 minutes checking eligibility.',
+'Find the exact wording | Open the solicitation and its amendments. If attendance was mandatory and your team missed the visit, pause. Check for an official amendment allowing another visit. If the wording is unclear, use the buyer’s designated question channel before the deadline.',
+'Decide what justifies the cost | Suppose winning would leave $12,000 after delivery costs, before proposal costs. At a 20% chance of winning, the expected return is $2,400. That just covers the bid. At 10%, the expected return falls to $1,200, leaving a $1,200 shortfall. Use your own comparable bids to estimate the odds.',
+'Record the clause that confirms eligibility. | Add up proposal hours and expenses. | Name the person who will make the bid decision and set a deadline.'
 ]
 const topics=[
  ['Bid readiness',...sample.slice(1)],
