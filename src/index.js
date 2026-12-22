@@ -33,7 +33,10 @@ export default {
     if (production && publicHost && read &&
         (publicPaths.has(page) || page === '/privacy' || page === '/privacy.html') &&
         (!canonicalSite || page !== url.pathname)) {
-      return Response.redirect(canonical + page + url.search, 308);
+      const redirect = Response.redirect(canonical + page + url.search, 308);
+      const headers = new Headers(redirect.headers);
+      protect(headers, businessHost, url.pathname);
+      return new Response(null, { status: 308, headers });
     }
 
     let response;
@@ -98,10 +101,7 @@ export default {
       headers.set('X-Robots-Tag', 'noindex, nofollow');
     }
 
-    headers.set(
-      'X-Content-Type-Options',
-      'nosniff'
-    );
+    protect(headers, businessHost, url.pathname);
 
     if (!headers.has('Referrer-Policy')) {
 
@@ -121,3 +121,19 @@ export default {
   }
 
 };
+
+// Scope HSTS to the production HTTPS host. Leave subdomains and preload out.
+function protect(headers, businessHost, path) {
+  const analytics = path === '/analytics-frame';
+  if (businessHost && !headers.has('Strict-Transport-Security')) {
+    headers.set('Strict-Transport-Security', 'max-age=2592000');
+  }
+  headers.set('X-Content-Type-Options', 'nosniff');
+  headers.set('X-Frame-Options', analytics ? 'SAMEORIGIN' : 'DENY');
+  headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  // Additional policies intersect with the stricter newsletter policy.
+  headers.append('Content-Security-Policy', [
+    analytics ? "frame-ancestors 'self'" : "frame-ancestors 'none'", "base-uri 'none'", "object-src 'none'",
+    "form-action 'self'", "script-src-attr 'none'", "upgrade-insecure-requests"
+  ].join('; '));
+}

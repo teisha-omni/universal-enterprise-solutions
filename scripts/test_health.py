@@ -10,6 +10,11 @@ def report(errors=0, status=200):
 
 
 class Health(unittest.TestCase):
+    def test_alert_details(self):
+        from health import findings
+        self.assertEqual(findings(report(0, 403)), ["capture HTTP 403 (access denied, cause unknown) x1"])
+        self.assertEqual(findings(report(5, 500)), ["capture HTTP 500 (server error) x1", "zone 5xx x5"])
+
     def test_threshold(self):
         self.assertFalse(summarize(report(4)))
         self.assertTrue(summarize(report(5)))

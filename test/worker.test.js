@@ -108,3 +108,26 @@ test('localized pages retain form values and reciprocal language links, with pre
     assert.equal(preview.headers.get('X-Robots-Tag'), 'noindex, nofollow');
   }
 });
+
+test('production HTTPS protections cover language pages, private routes and errors', async () => {
+  for (const path of ['/', '/es/', '/de/', '/fr/', '/zh/', '/pt/', '/ja/', '/privacy',
+                      '/sitemap', '/api/capture', '/index.html', '/absent']) {
+    const { headers } = await get(path);
+    assert.equal(headers.get('Strict-Transport-Security'), 'max-age=2592000');
+    assert.equal(headers.get('X-Frame-Options'), 'DENY');
+    assert.match(headers.get('Permissions-Policy'), /camera=\(\)/);
+    for (const directive of ["frame-ancestors 'none'", "object-src 'none'", "base-uri 'none'",
+                             "form-action 'self'", "script-src-attr 'none'"]) {
+      assert.ok(headers.get('Content-Security-Policy').includes(directive));
+    }
+  }
+  for (const host of ['http://universalenterprisesolutions.com', 'https://preview.example']) {
+    assert.equal((await get('/', prod, host)).headers.has('Strict-Transport-Security'), false);
+  }
+  const { headers } = await get('/newsletter/confirm');
+  assert.match(headers.get('Content-Security-Policy'), /default-src 'none'/);
+  assert.equal(headers.get('Referrer-Policy'), 'strict-origin');
+  const frame = await get('/analytics-frame');
+  assert.match(frame.headers.get('Content-Security-Policy'), /frame-ancestors 'self'/);
+  assert.equal(frame.headers.get('X-Frame-Options'), 'SAMEORIGIN');
+});
