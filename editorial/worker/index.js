@@ -50,24 +50,31 @@ export async function research(now, request = fetch) {
     sources,
   };
 }
-function render(copy, address, link) {
-  const [edition, subject, preview, title, intro, ...sections] =
-    copy.fields.map(escape);
-  const labels = ["Contracting", "Compliance", "Project delivery", "This week"];
-  const items = copy.sources
-    .map(
-      ([date, name, url]) =>
-        `<p>${escape(date)} · <a href="${escape(url)}">${escape(name)}</a></p>`,
-    )
-    .join("");
-  return `<div style="max-width:620px;margin:auto;font:17px/1.55 Arial;color:#142b45">
-  <div style="display:none">${preview}</div>
-  <div style="background:#11283f;color:white;padding:24px;border-top:5px solid #cfac68;font:30px Georgia">UES Insights<br><small style="font:14px Arial;color:#ecd095">${edition}</small></div>
-  <h1 style="font:34px Georgia">${title}</h1><p>${intro}</p>
-  ${sections.map((text, i) => `<h2 style="font:24px Georgia">${labels[i]}</h2><p>${text}</p>`).join("")}
-  <h2>Federal Register reading list</h2>${items}
-  <hr>Universal Enterprise Solutions, LLC · ${escape(address)}<br>
-  ${link ? '<a href="' + link + '">Unsubscribe</a>' : "Preview only · Personal unsubscribe link added at delivery"}</div>`;
+function layout(fields, headings, resources, closing) {
+  const [edition,,preview,title,intro,...sections] = fields;
+  const serif = "Georgia, 'Times New Roman', serif";
+  const sans = "'Trebuchet MS', 'Segoe UI', Arial, sans-serif";
+  return `<table role="presentation" bgcolor="#ffffff" width="100%" cellpadding="0" cellspacing="0" style="background-color:#ffffff;color:#282e35;max-width:640px;margin:auto;table-layout:fixed;overflow-wrap:anywhere;color-scheme:only light">
+  <tr><td bgcolor="#10283e" style="background-color:#10283e;padding:26px 7%;border-top:5px solid #c29954;color:#ffffff">
+    <div style="display:none">${preview}</div>
+    <div style="font:bold 34px/1.15 ${serif};letter-spacing:-1px">UES <i style="font:italic 40px/1.15 ${serif};color:#f1cf8f">Insights</i></div>
+    <div style="margin-top:14px;font:bold 12px/1.6 ${sans};text-transform:uppercase;letter-spacing:1.6px">${edition}</div>
+  </td></tr>
+  <tr><td bgcolor="#ffffff" style="background-color:#ffffff;color:#282e35;padding:30px 7%;font:17px/1.65 ${sans}">
+    <h1 style="color:#132d42;font:bold 37px/1.09 ${serif};letter-spacing:-1px;margin:0 0 18px">${title}</h1>
+    <p style="font:italic 21px/1.48 ${serif};margin:0 0 24px;color:#394854">${intro}</p>
+    ${sections.slice(0,3).map((text,i)=>`<h2 style="border-top:1px solid #dfd4bf;padding-top:16px;margin:24px 0 6px;font:bold 24px/1.22 ${serif};color:#132d42"><i style="color:#886026;font-weight:normal">0${i+1}</i> &nbsp;${headings[i]}</h2><p style="margin:0">${text}</p>`).join("")}
+    <div style="background-color:#faf4e8;color:#302b24;border-left:4px solid #b78c46;padding:18px;margin:26px 0"><strong style="display:block;letter-spacing:1.4px;text-transform:uppercase;font:bold 13px/1.5 ${sans};color:#74501b">${headings[3]}</strong>${sections[3]}</div>
+    ${resources}
+  </td></tr>
+  <tr><td bgcolor="#f1f3f4" style="background-color:#f1f3f4;color:#364651;padding:20px 7%;font:14px/1.6 ${sans}">${closing}</td></tr></table>`;
+}
+function render(copy,address,link){
+  const sources=copy.sources.map(([date,name,url])=>
+    `<p>${escape(date)} · <a style="color:#175476" href="${escape(url)}">${escape(name)}</a></p>`).join("")
+  const footer=`Universal Enterprise Solutions, LLC · ${escape(address)}<br>
+  ${link ? '<a style="color:#175476" href="'+link+'">Unsubscribe</a>' : "Preview only · Personal unsubscribe link added at delivery"}`
+  return layout(copy.fields.map(escape),["Contracting","Compliance","Project delivery","This week"],'<h2 style="font:bold 22px Georgia,serif">Federal Register reading list</h2>'+sources,footer)
 }
 async function send(env, key, message) {
   const res = await fetch("https://api.resend.com/emails", {
@@ -237,13 +244,14 @@ export async function run(
     subject:
       "[Review] UES Insights • " + previews.length + " drafts for review",
     html:
+      '<div style="background-color:#ffffff;color:#282e35;padding:12px;font:16px/1.5 Arial,sans-serif;overflow-wrap:anywhere">' +
       "<p>Check the sources and mailing address. Approve each edition separately by its reference. For a replacement, specify the weekly date and the bonus reference instead of the original. Each bonus can fill one slot. Unapproved editions are skipped. Replies do not trigger delivery.</p>" +
       previews
         .map(
           (p) =>
-            `<hr><h2>${p.row.release_after ? p.row.issue_date : "Bonus " + p.row.issue_date.slice(-1)} · ${escape(p.subject)}</h2>${p.html}<p>Approval reference</p><code>${p.digest}</code>`,
+            `<hr><h2>${p.row.release_after ? p.row.issue_date : "Bonus " + p.row.issue_date.slice(-1)} · ${escape(p.subject)}</h2>${p.html}<p>Approval reference</p><code style="word-break:break-all">${p.digest}</code>`,
         )
-        .join(""),
+        .join("") + "</div>",
   });
   await DB.batch(
     previews.map(({ digest, row }) =>
