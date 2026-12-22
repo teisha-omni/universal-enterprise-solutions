@@ -45,10 +45,11 @@ test("review, approval, consent, idempotency, unsubscribe and report", async (t)
     ORIGIN: "https://ues-insights-review.test.workers.dev",
   };
   const messages = [];
+  let clock = now;
   const tick = () =>
     run(
       env,
-      now,
+      clock,
       async (e, k, m) => {
         messages.push(m);
         return "fake-id";
@@ -58,15 +59,25 @@ test("review, approval, consent, idempotency, unsubscribe and report", async (t)
   await tick();
   await tick();
   assert.equal(messages.length, 1);
+  assert.equal(new Set(messages[0].html.match(/[a-f0-9]{64}/g)).size, 4);
+  for (const date of ["2027-01-11", "2027-01-18", "2027-01-25", "2027-02-01"])
+    assert.ok(messages[0].html.includes(date));
   assert.match(messages[0].html, /&lt;Rule&gt;/);
   assert.doesNotMatch(messages[0].html, /Fake/);
   env.MODE = "delivery";
-  env.APPROVED_DIGEST = "wrong";
+  env.APPROVED_DIGESTS = "wrong";
   await tick();
   assert.equal(messages.length, 1);
-  env.APPROVED_DIGEST = db
+  env.APPROVED_DIGESTS = db
     .prepare("SELECT preview FROM insights_issues")
     .get().preview;
+  await tick();
+  assert.equal(messages.length, 1);
+  assert.deepEqual(messages[0].to, [env.REVIEWER]);
+  clock = new Date(now.getTime() + 7 * 86400000 - 1);
+  await tick();
+  assert.equal(messages.length, 1);
+  clock = new Date(clock.getTime() + 1);
   await tick();
   assert.deepEqual(messages[1].to, ["test@example.invalid"]);
   const link = messages[1].headers["List-Unsubscribe"].slice(1, -1);
@@ -88,8 +99,31 @@ test("review, approval, consent, idempotency, unsubscribe and report", async (t)
   await tick();
   assert.equal(messages.length, 3);
   assert.match(messages[2].text, /delivered 1/);
-  env.ADDRESS = "changed";
-  await assert.rejects(tick, /changed/);
+  clock = new Date(now.getTime() + 14 * 86400000);
+  await tick();
+  assert.equal(messages.length, 3);
+  clock = new Date(now.getTime() + 28 * 86400000);
+  await tick();
+  assert.equal(messages.length, 4);
+  assert.match(messages[3].html, /2027-02-08/);
+  await tick();
+  assert.equal(messages.length, 4);
+  const old = db
+    .prepare(
+      "SELECT preview FROM insights_issues WHERE issue_date='2027-02-08'",
+    )
+    .get().preview;
+  db.exec(
+    "UPDATE insights_issues SET copy=json_set(copy,'$.fields[1]','Revised subject') WHERE issue_date='2027-02-08'",
+  );
+  await tick();
+  assert.equal(messages.length, 5);
+  assert.match(messages[4].html, /Revised subject/);
+  assert.equal(messages[4].html.match(/[a-f0-9]{64}/g).length, 1);
+  env.APPROVED_DIGESTS = old;
+  clock = new Date(clock.getTime() + 7 * 86400000);
+  await tick();
+  assert.equal(messages.length, 5);
 });
 test("disabled and unavailable sources", async () => {
   await run({ MODE: "off" });
@@ -132,10 +166,13 @@ test("ambiguous provider failure leaves a single reservation", async () => {
   };
   await run(env, now, mail, lookup);
   env.MODE = "delivery";
-  env.APPROVED_DIGEST = db
+  env.APPROVED_DIGESTS = db
     .prepare("SELECT preview FROM insights_issues")
     .get().preview;
-  await assert.rejects(run(env, now, mail, lookup), /timeout/);
+  await assert.rejects(
+    run(env, new Date(now.getTime() + 7 * 86400000), mail, lookup),
+    /timeout/,
+  );
   await run(env, new Date("2027-02-01T12:00:00Z"), mail, lookup);
   assert.equal(attempts, 1);
   assert.equal(

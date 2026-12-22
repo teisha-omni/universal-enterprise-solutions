@@ -53,12 +53,7 @@ export async function research(now, request = fetch) {
 function render(copy, address, link) {
   const [edition, subject, preview, title, intro, ...sections] =
     copy.fields.map(escape);
-  const labels = [
-    "Contracting",
-    "Compliance",
-    "Project delivery",
-    "This month",
-  ];
+  const labels = ["Contracting", "Compliance", "Project delivery", "This week"];
   const items = copy.sources
     .map(
       ([date, name, url]) =>
@@ -106,193 +101,253 @@ export async function run(
     !/^https:\/\/ues-insights-review\.[a-z0-9-]+\.workers\.dev$/.test(ORIGIN)
   )
     throw Error("Missing review settings");
-  const current = now.toISOString().slice(0, 7);
   const sql = (q, ...args) => DB.prepare(q).bind(...args);
-  const unfinished =
-    env.MODE === "delivery" && env.APPROVED_DIGEST
-      ? await sql(
-          "SELECT month FROM insights_issues WHERE approved=? AND report IS NULL",
-          env.APPROVED_DIGEST,
-        ).first()
-      : null;
-  const month = unfinished?.month ?? current;
-  const issue = () =>
-    sql("SELECT * FROM insights_issues WHERE month=?", month).first();
-  let row = await issue();
-  if (!row) {
-    const draft = await lookup(now);
-    await sql(
-      "INSERT OR IGNORE INTO insights_issues(month,copy) VALUES(?,?)",
-      month,
-      JSON.stringify(draft),
-    ).run();
-    row = await issue();
-  }
-  const copy = JSON.parse(row.copy);
-  if (
-    copy.fields.length !== 9 ||
-    copy.fields.some((v) => typeof v !== "string" || !v.trim()) ||
-    !copy.sources.length ||
-    copy.sources.some(
-      ([, , url]) =>
-        !/^https:\/\/www\.federalregister\.gov\/documents\/[\w/-]+$/.test(url),
-    )
-  )
-    throw Error("Invalid draft");
-  const subject = copy.fields[1];
-  const html = render(copy, ADDRESS, null);
-  const digest = await hash(
-    JSON.stringify([month, from, subject, html, ORIGIN, REVIEWER]),
+  const day = 86400000,
+    week = 7 * day;
+  const approvals = new Set(
+    (env.APPROVED_DIGESTS || "").split(/[,\s]+/).filter(Boolean),
   );
-  if (row.approved && row.approved !== digest)
-    throw Error("Released issue changed");
-  if (row.preview !== digest) {
-    await mail(env, "review-" + digest, {
-      to: [REVIEWER],
-      subject: "[Review only] " + subject,
-      html:
-        html +
-        "<p>Check each source and the mailing address. Approval reference</p><code>" +
-        digest +
-        "</code>",
-    });
+  async function inspect(row) {
+    const issue_date = row.issue_date;
+    const copy = JSON.parse(row.copy);
+    if (
+      copy.fields.length !== 9 ||
+      copy.fields.some((v) => typeof v !== "string" || !v.trim()) ||
+      !copy.sources.length ||
+      copy.sources.some(
+        ([, , url]) =>
+          !/^https:\/\/www\.federalregister\.gov\/documents\/[\w/-]+$/.test(
+            url,
+          ),
+      )
+    )
+      throw Error("Invalid draft");
+    const subject = copy.fields[1];
+    const html = render(copy, ADDRESS, null);
+    const digest = await hash(
+      JSON.stringify([issue_date, from, subject, html, ORIGIN, REVIEWER]),
+    );
+    if (row.approved && row.approved !== digest)
+      throw Error("Released issue changed");
+    return { copy, subject, html, digest };
+  }
+  // Reconcile one released edition per run, without blocking a new review batch.
+  if (env.MODE === "delivery") {
+    const due = (
+      await sql(
+        "SELECT * FROM insights_issues WHERE report IS NULL AND release_after<=? ORDER BY approved IS NULL DESC, release_after",
+        now.getTime(),
+      ).all()
+    ).results;
+    for (const row of due) {
+      if (!approvals.has(row.preview)) continue;
+      if (!row.approved && now.getTime() >= row.release_after + day) continue;
+      const issueData = await inspect(row);
+      if (issueData.digest !== row.preview) continue;
+      await dispatch(row, issueData);
+      break;
+    }
+  }
+  const latest = await sql(
+    "SELECT MAX(batch) AS start FROM insights_issues",
+  ).first();
+  if (latest?.start == null || now.getTime() >= latest.start + 4 * week) {
+    const { sources } = await lookup(now);
+    const first = (
+      await sql("SELECT COUNT(*) AS n FROM insights_issues").first()
+    ).n;
+    const batch = now.getTime();
+    await DB.batch(
+      Array.from({ length: 4 }, (_, i) => {
+        const when = batch + (i + 1) * week;
+        const date = new Date(when).toISOString().slice(0, 10);
+        const [topic, ...text] = calendar[(first + i) % calendar.length];
+        const copy = { fields: [date + " / " + topic, ...text], sources };
+        return sql(
+          "INSERT OR IGNORE INTO insights_issues(issue_date,copy,batch,release_after) VALUES(?,?,?,?)",
+          date,
+          JSON.stringify(copy),
+          batch,
+          when,
+        );
+      }),
+    );
+  }
+  const rows = (
     await sql(
-      "UPDATE insights_issues SET preview=? WHERE month=? AND copy=?",
-      digest,
-      month,
-      row.copy,
-    ).run();
-    return;
+      "SELECT * FROM insights_issues WHERE approved IS NULL AND release_after>? ORDER BY release_after",
+      now.getTime(),
+    ).all()
+  ).results;
+  const previews = [];
+  for (const row of rows) {
+    const data = await inspect(row);
+    if (data.digest !== row.preview) previews.push({ ...data, row });
   }
-  if (row.report) return;
-  if (env.MODE !== "delivery" || env.APPROVED_DIGEST !== digest) return;
-  if (!row.approved) {
-    await DB.batch([
+  if (!previews.length) return;
+  const key = await hash(previews.map((p) => p.digest).join(","));
+  await mail(env, "review-" + key, {
+    to: [REVIEWER],
+    subject:
+      "[Review] UES Insights • " +
+      previews.length +
+      " weekly draft(s) from " +
+      previews[0].row.issue_date,
+    html:
+      "<p>Check the sources and mailing address. Approve each edition separately by its reference. Unapproved editions are skipped. Replies do not trigger delivery.</p>" +
+      previews
+        .map(
+          (p) =>
+            `<hr><h2>${p.row.issue_date} · ${escape(p.subject)}</h2>${p.html}<p>Approval reference</p><code>${p.digest}</code>`,
+        )
+        .join(""),
+  });
+  await DB.batch(
+    previews.map(({ digest, row }) =>
       sql(
-        "UPDATE insights_issues SET approved=? WHERE month=? AND copy=? AND preview=? AND approved IS NULL",
+        "UPDATE insights_issues SET preview=? WHERE issue_date=? AND copy=?",
         digest,
-        month,
+        row.issue_date,
         row.copy,
-        digest,
       ),
+    ),
+  );
+  async function dispatch(row, { copy, subject, digest }) {
+    const issue_date = row.issue_date;
+    const issue = () =>
       sql(
-        `INSERT OR IGNORE INTO insights_delivery(month,subscriber,generation,token,state)
+        "SELECT * FROM insights_issues WHERE issue_date=?",
+        issue_date,
+      ).first();
+    if (!row.approved) {
+      await DB.batch([
+        sql(
+          "UPDATE insights_issues SET approved=? WHERE issue_date=? AND copy=? AND preview=? AND approved IS NULL",
+          digest,
+          issue_date,
+          row.copy,
+          digest,
+        ),
+        sql(
+          `INSERT OR IGNORE INTO insights_delivery(issue_date,subscriber,generation,token,state)
         SELECT ?,id,unsubscribe_token_hash,lower(hex(randomblob(32))),'pending' FROM subscribers
-        WHERE ${eligible} AND EXISTS(SELECT 1 FROM insights_issues WHERE month=? AND approved=?)`,
-        month,
-        month,
-        digest,
-      ),
-    ]);
-    if ((await issue()).approved !== digest) return;
-  }
-  const { results } = await sql(
-    "SELECT subscriber FROM insights_delivery WHERE month=? AND state='pending' LIMIT 10",
-    month,
-  ).all();
-  for (const { subscriber: id } of results) {
-    const claim = await sql(
-      `UPDATE insights_delivery SET state='reserved' WHERE month=? AND subscriber=? AND state='pending' RETURNING token,generation`,
-      month,
-      id,
-    ).first();
-    if (!claim) continue;
-    const update = (state, provider = null) =>
-      sql(
-        "UPDATE insights_delivery SET state=?,provider=? WHERE month=? AND subscriber=?",
-        state,
-        provider,
-        month,
+        WHERE ${eligible} AND EXISTS(SELECT 1 FROM insights_issues WHERE issue_date=? AND approved=?)`,
+          issue_date,
+          issue_date,
+          digest,
+        ),
+      ]);
+      if ((await issue()).approved !== digest) return;
+    }
+    const { results } = await sql(
+      "SELECT subscriber FROM insights_delivery WHERE issue_date=? AND state='pending' LIMIT 10",
+      issue_date,
+    ).all();
+    for (const { subscriber: id } of results) {
+      const claim = await sql(
+        `UPDATE insights_delivery SET state='reserved' WHERE issue_date=? AND subscriber=? AND state='pending' RETURNING token,generation`,
+        issue_date,
+        id,
+      ).first();
+      if (!claim) continue;
+      const update = (state, provider = null) =>
+        sql(
+          "UPDATE insights_delivery SET state=?,provider=? WHERE issue_date=? AND subscriber=?",
+          state,
+          provider,
+          issue_date,
+          id,
+        ).run();
+      const recipient = await sql(
+        `SELECT email FROM subscribers WHERE id=? AND unsubscribe_token_hash=? AND ${eligible}`,
+        id,
+        claim.generation,
+      ).first();
+      if (!recipient) {
+        await update("skipped");
+        continue;
+      }
+      const token =
+        crypto.randomUUID().replaceAll("-", "") +
+        crypto.randomUUID().replaceAll("-", "");
+      await sql(
+        "UPDATE insights_delivery SET token=? WHERE issue_date=? AND subscriber=?",
+        await hash(token),
+        issue_date,
         id,
       ).run();
-    const recipient = await sql(
-      `SELECT email FROM subscribers WHERE id=? AND unsubscribe_token_hash=? AND ${eligible}`,
-      id,
-      claim.generation,
-    ).first();
-    if (!recipient) {
-      await update("skipped");
-      continue;
+      const link = ORIGIN + "/unsubscribe/" + token;
+      const receipt = await mail(env, "issue-" + issue_date + "-" + id, {
+        to: [recipient.email],
+        subject,
+        html: render(copy, ADDRESS, link),
+        headers: {
+          "List-Unsubscribe": "<" + link + ">",
+          "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+        },
+      });
+      await update("accepted", receipt);
+      if (mail === send)
+        await new Promise((resolve) => setTimeout(resolve, 650));
     }
-    const token =
-      crypto.randomUUID().replaceAll("-", "") +
-      crypto.randomUUID().replaceAll("-", "");
-    await sql(
-      "UPDATE insights_delivery SET token=? WHERE month=? AND subscriber=?",
-      await hash(token),
-      month,
-      id,
-    ).run();
-    const link = ORIGIN + "/unsubscribe/" + token;
-    const receipt = await mail(env, "issue-" + month + "-" + id, {
-      to: [recipient.email],
-      subject,
-      html: render(copy, ADDRESS, link),
-      headers: {
-        "List-Unsubscribe": "<" + link + ">",
-        "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-      },
+    if (results.length) return;
+    const receipts = (
+      await sql(
+        "SELECT subscriber,provider FROM insights_delivery WHERE issue_date=? AND state='accepted' LIMIT 10",
+        issue_date,
+      ).all()
+    ).results;
+    for (const r of receipts) {
+      const res = await fetch(
+        "https://api.resend.com/emails/" + encodeURIComponent(r.provider),
+        { headers: { Authorization: "Bearer " + env.RESEND_API_KEY } },
+      );
+      if (!res.ok) throw Error("Status lookup failed");
+      const event = (await res.json()).last_event;
+      const state = [
+        "sent",
+        "delivered",
+        "delivery_delayed",
+        "complained",
+        "bounced",
+        "opened",
+        "clicked",
+        "failed",
+        "suppressed",
+      ].includes(event)
+        ? event
+        : "unknown";
+      await sql(
+        "UPDATE insights_delivery SET state=? WHERE issue_date=? AND subscriber=? AND state='accepted'",
+        state,
+        issue_date,
+        r.subscriber,
+      ).run();
+      await new Promise((resolve) => setTimeout(resolve, 650));
+    }
+    const counts = (
+      await sql(
+        "SELECT state,count(*) AS n FROM insights_delivery WHERE issue_date=? GROUP BY state",
+        issue_date,
+      ).all()
+    ).results;
+    if (counts.some((c) => ["pending", "accepted"].includes(c.state))) return;
+    const summary =
+      counts.map((c) => c.state + " " + c.n).join(", ") ||
+      "No confirmed subscribers";
+    await mail(env, "report-" + digest, {
+      to: [REVIEWER],
+      subject: "UES Insights dispatch " + issue_date,
+      text:
+        summary +
+        "\nReserved requires manual reconciliation. Counts reflect the latest provider event at polling time. Opens and clicks depend on existing tracking settings.",
     });
-    await update("accepted", receipt);
-    if (mail === send) await new Promise((resolve) => setTimeout(resolve, 650));
-  }
-  if (results.length) return;
-  const receipts = (
     await sql(
-      "SELECT subscriber,provider FROM insights_delivery WHERE month=? AND state='accepted' LIMIT 10",
-      month,
-    ).all()
-  ).results;
-  for (const r of receipts) {
-    const res = await fetch(
-      "https://api.resend.com/emails/" + encodeURIComponent(r.provider),
-      { headers: { Authorization: "Bearer " + env.RESEND_API_KEY } },
-    );
-    if (!res.ok) throw Error("Status lookup failed");
-    const event = (await res.json()).last_event;
-    const state = [
-      "sent",
-      "delivered",
-      "delivery_delayed",
-      "complained",
-      "bounced",
-      "opened",
-      "clicked",
-      "failed",
-      "suppressed",
-    ].includes(event)
-      ? event
-      : "unknown";
-    await sql(
-      "UPDATE insights_delivery SET state=? WHERE month=? AND subscriber=? AND state='accepted'",
-      state,
-      month,
-      r.subscriber,
+      "UPDATE insights_issues SET report=? WHERE issue_date=?",
+      summary,
+      issue_date,
     ).run();
-    await new Promise((resolve) => setTimeout(resolve, 650));
   }
-  const counts = (
-    await sql(
-      "SELECT state,count(*) AS n FROM insights_delivery WHERE month=? GROUP BY state",
-      month,
-    ).all()
-  ).results;
-  if (counts.some((c) => ["pending", "accepted"].includes(c.state))) return;
-  const summary =
-    counts.map((c) => c.state + " " + c.n).join(", ") ||
-    "No confirmed subscribers";
-  await mail(env, "report-" + digest, {
-    to: [REVIEWER],
-    subject: "UES Insights dispatch " + month,
-    text:
-      summary +
-      "\nReserved requires manual reconciliation. Counts reflect the latest provider event at polling time. Opens and clicks depend on existing tracking settings.",
-  });
-  await sql(
-    "UPDATE insights_issues SET report=? WHERE month=?",
-    summary,
-    month,
-  ).run();
 }
 export default {
   scheduled(event, env) {
