@@ -1,0 +1,9 @@
+{
+  "name":"ues-insights-review",
+  "main":"index.js",
+  "compatibility_date":"2026-01-01",
+  "workers_dev":true,
+  "triggers":{"crons":["17 16 * * *"]},
+  "vars":{"MODE":"off"},
+  "d1_databases":[{"binding":"DB","database_name":"ues-business-development","database_id":"REPLACE_BEFORE_DEPLOY"}]
+}
