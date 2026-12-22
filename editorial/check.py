@@ -15,7 +15,18 @@ with sync_playwright() as pw:
             assert frame.evaluate('document.documentElement.scrollWidth <= innerWidth')
     headline = page.get_by_label('Headline')
     text = '<img src=x> & decision'
+    subjects = set()
+    for number in range(1, 13):
+        month = f'2027-{number:02d}'
+        page.fill('#month', month)
+        page.click('#prepare')
+        fields = page.locator('#fields input, #fields textarea').evaluate_all('els => els.map(e => e.value)')
+        assert fields[0].startswith(month) and all(fields)
+        subjects.add(fields[1])
+    assert len(subjects) == 12
     headline.fill(text)
+    page.click('#prepare')  # Playwright dismisses the overwrite prompt.
+    assert headline.input_value() == text
     page.on('dialog', lambda d: d.accept())
     for button in ('save', 'html', 'plain'):
         with page.expect_download() as event:

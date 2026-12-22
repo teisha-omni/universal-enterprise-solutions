@@ -1,0 +1,18 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//UES//Insights//EN
+BEGIN:VEVENT
+UID:monthly-insights-review@universalenterprisesolutions.com
+DTSTAMP:20261222T012400Z
+DTSTART:20270104T090000
+DTEND:20270104T093000
+RRULE:FREQ=MONTHLY;BYDAY=1MO
+SUMMARY:Review UES Insights monthly draft
+DESCRIPTION:Open the editor. Verify sources and save the revised draft.
+BEGIN:VALARM
+TRIGGER:-PT15M
+ACTION:DISPLAY
+DESCRIPTION:UES Insights editorial review
+END:VALARM
+END:VEVENT
+END:VCALENDAR
