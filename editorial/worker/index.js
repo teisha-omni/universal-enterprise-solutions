@@ -73,7 +73,7 @@ function layout(fields, headings, resources, closing) {
     ${resources}
     <div style="border-top:2px solid #bd9656;margin-top:28px;padding-top:18px">
       <h2 style="font:italic 26px/1.35 Georgia,serif;color:#142e44;margin:0">About Teisha</h2>
-      <p style="margin:8px 0 12px;font-size:16px;line-height:1.55;color:#282e35">Teisha M. Mechetti is the founder and principal consultant of Universal Enterprise Solutions. She specializes in land use permitting, environmental compliance and grant funding. In Northern California, she coordinated environmental studies and worked with agencies to secure project approvals.</p>
+      <p style="margin:8px 0 12px;font-size:16px;line-height:1.55;color:#282e35">Teisha M. Mechetti is the founder and principal consultant of Universal Enterprise Solutions. She specializes in business and management consulting, helping organizations improve operations, secure grant funding and navigate regulatory requirements. In workforce development, she has built employer partnerships and designed hands-on training and paid work experience programs.</p>
       <a href="https://teishamechetti.com/" style="font:bold 15px/1.7 Arial,sans-serif;color:#175476;text-decoration:underline">Visit teishamechetti.com →</a>
     </div>
   </td></tr>
