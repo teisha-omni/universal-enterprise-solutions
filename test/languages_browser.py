@@ -42,6 +42,8 @@ with sync_playwright() as pw:
         assert page.evaluate("localStorage.getItem('ues.language')") == lang
         assert page.locator('link[rel=canonical]').get_attribute('href') == site + path
         assert page.locator('link[hreflang]').count() == 8
+        heading = page.locator("#insights h2").inner_text()
+        assert heading and page.get_by_role("region", name=heading, exact=True).get_attribute("id") == "insights"
         assert page.locator('option').evaluate_all('items=>items.map(x=>x.value)') == options
         assert not page.locator('dialog').is_visible()
         for width in [320, 390, 768, 1201, 1440]:
