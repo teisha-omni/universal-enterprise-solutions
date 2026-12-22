@@ -72,7 +72,9 @@ function layout(fields, headings, resources, closing) {
     <div style="background-color:#faf4e8;color:#302b24;border-left:4px solid #b78c46;padding:18px;margin:26px 0"><strong style="display:block;letter-spacing:1.4px;text-transform:uppercase;font:bold 13px/1.5 ${sans};color:#74501b">${headings[3]}</strong>${sections[3].split(" | ").map(item=>`<div style="margin-top:8px">✓ &nbsp;${item}</div>`).join("")}</div>
     ${resources}
     <div style="border-top:2px solid #bd9656;margin-top:28px;padding-top:18px">
-      <a href="https://teishamechetti.com/" style="color:#142e44;text-decoration:none;font:italic 26px/1.35 ${serif}">Teisha Mechetti<br><span style="font:bold 15px/1.7 ${sans};color:#175476;text-decoration:underline">Visit teishamechetti.com →</span></a>
+      <h2 style="font:italic 26px/1.35 Georgia,serif;color:#142e44;margin:0">About Teisha</h2>
+      <p style="margin:8px 0 12px;font-size:16px;line-height:1.55;color:#282e35">Teisha M. Mechetti is the founder and principal consultant of Universal Enterprise Solutions. She specializes in land use permitting, environmental compliance and grant funding. In Northern California, she coordinated environmental studies and worked with agencies to secure project approvals.</p>
+      <a href="https://teishamechetti.com/" style="font:bold 15px/1.7 Arial,sans-serif;color:#175476;text-decoration:underline">Visit teishamechetti.com →</a>
     </div>
   </td></tr>
   <tr><td bgcolor="#f1f3f4" style="background-color:#f1f3f4;color:#364651;padding:20px 7%;font:14px/1.6 ${sans}">${closing}</td></tr></table>`;
