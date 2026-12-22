@@ -24,7 +24,7 @@ query Health($zone: string!, $start: Time!, $end: Time!) {
 """
 
 
-def summarize(data):
+def findings(data):
     if data.get("errors") or len(data["data"]["viewer"]["zones"]) != 1:
         raise ValueError("unavailable zone or GraphQL errors")
     zone = data["data"]["viewer"]["zones"][0]
@@ -36,7 +36,19 @@ def summarize(data):
         return {int(r["dimensions"]["edgeResponseStatus"]): int(r["count"]) for r in rows}
     errors, capture = counts("errors"), counts("capture")
     print("Zone requests", total, "5xx by status", errors, "capture POST by status", capture)
-    return any(n and not 200 <= code < 300 for code, n in capture.items()) or sum(errors.values()) >= 5
+    reasons = []
+    for code, n in sorted(capture.items()):
+        if n and not 200 <= code < 300:
+            label = {403: "access denied, cause unknown", 415: "unsupported media",
+                     429: "rate limited"}.get(code, "server error" if 500 <= code < 600 else "check response")
+            reasons.append(f"capture HTTP {code} ({label}) x{n}")
+    if sum(errors.values()) >= 5:
+        reasons.append(f"zone 5xx x{sum(errors.values())}")
+    return reasons
+
+
+def summarize(data):
+    return bool(findings(data))
 
 
 def query(start, end):
@@ -59,10 +71,13 @@ def check(now, fetch=query):
         start = stop - timedelta(minutes=30)
         print("UTC window", start, stop)
         try:
-            result = "Review" if summarize(fetch(start, stop)) else "Passed"
+            reasons = findings(fetch(start, stop))
+            result = "Review — " + ", ".join(reasons) if reasons else "Passed"
         except Exception as exc:
             print("Monitoring unavailable:", type(exc).__name__)
             result = "Unavailable"
+        if result != "Passed" and os.environ.get("GITHUB_ACTIONS") == "true":
+            print(f"::warning title=UES health::{start.isoformat()} to {stop.isoformat()} {result}")
         failed |= result != "Passed"
         rows.append(f"| {start.isoformat()} | {stop.isoformat()} | {result} |")
     if os.environ.get("GITHUB_STEP_SUMMARY"):

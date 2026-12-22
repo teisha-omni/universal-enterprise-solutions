@@ -2,6 +2,20 @@
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
+import json
+import subprocess
+
+# Use real Worker headers with intercepted HTML and no live tracking.
+headers = json.loads(subprocess.check_output(['node', '--input-type=module', '-e', """
+import worker from './src/index.js';
+const env = {ENVIRONMENT: 'production', ASSETS: {fetch: () => new Response(null)}};
+const results = {};
+for (const path of ['/', '/privacy', '/sitemap', '/analytics-frame']) {
+  const r = await worker.fetch(new Request('https://universalenterprisesolutions.com'+path), env);
+  results[path] = Object.fromEntries(r.headers);
+}
+console.log(JSON.stringify(results));
+"""]))
 site = 'https://universalenterprisesolutions.com'
 assets = Path('public')
 with sync_playwright() as pw:
@@ -12,9 +26,9 @@ with sync_playwright() as pw:
         if path in (site + '/preferences.js', site + '/analytics.js'):
             req.fulfill(path=assets / path.split('/')[-1], content_type='text/javascript')
         elif path == site + '/analytics-frame':
-            req.fulfill(path=assets / 'analytics-frame.html', content_type='text/html')
+            req.fulfill(headers=headers['/analytics-frame'], path=assets / 'analytics-frame.html', content_type='text/html')
         elif path in (site+'/', site+'/privacy', site+'/sitemap'):
-            req.fulfill(path=assets / ((path[len(site)+1:] or 'index') + '.html'), content_type='text/html')
+            req.fulfill(headers=headers[path[len(site):]], path=assets / ((path[len(site)+1:] or 'index') + '.html'), content_type='text/html')
         else:
             req.abort()
     page.route('**/*', route)
