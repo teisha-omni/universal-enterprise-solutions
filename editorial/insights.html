@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>UES Insights • Issue editor</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#e9edf0;color:#122a42;font:16px/1.5 system-ui}header{background:#11283f;color:white;padding:20px 4%;border-bottom:4px solid #d1af6d}h2{font:bold 26px Georgia,serif}h1{font:italic 32px Georgia,serif;margin:0}main{display:grid;grid-template-columns:minmax(315px,38%) 1fr;gap:4%;padding:2% 4%}label{display:block;font-weight:600;margin:12px 0}input,textarea{background:#fff;color-scheme:only light;font:16px/1.45 system-ui;padding:10px;color:inherit;border:1px solid #85929e;border-radius:4px;display:block;width:100%}textarea{height:125px;resize:vertical}button,.open{display:inline-block;background:#143451;color:white;padding:10px 13px;font:bold 15px system-ui;border:0;border-radius:4px;cursor:pointer;margin:3px}iframe{width:100%;height:74vh;border:0;margin:auto;display:block}aside{position:sticky;top:10px;align-self:start;min-width:0}small{display:block;margin:8px 0} @media(max-width:800px){main{display:flex;flex-direction:column}aside{width:100%;position:static}}
+</style>
+<header><h1>UES Insights · Issue editor</h1>Private draft &nbsp; / &nbsp; Delivery disabled</header>
+<main><section><h2>Issue copy</h2>
+<label>Issue month<input id="month" type="month"></label>
+<button id="prepare">Prepare monthly draft</button>
+<small>Opens with this month’s starter. Topics repeat annually. Review facts and refresh examples before sending.</small>
+<button id="save">Save draft</button><button id="load">Open draft</button><input hidden style="display:none" type="file" id="file" accept=".json">
+<small>Save a file before closing. Changes stay in this tab until saved.</small>
+<div id="fields"></div></section>
+<aside><h2>Reader preview</h2>
+<button id="mobile">Phone</button><button id="desktop">Desktop</button>
+<button id="html">Export HTML</button><button id="plain">Export text</button>
+<small role="status" id="status">Review copy only. The footer needs a mailing address and individual unsubscribe links.</small>
+<iframe title="Newsletter preview" sandbox=""></iframe></aside></main>
+<script>
+const byId=id=>document.getElementById(id)
+const labels=['Edition','Subject','Inbox preview','Headline','Introduction','Contracting','Compliance','Project delivery','Action for this month']
+const sample=[
+'Issue 01  /  Federal contracting',
+'Would you spend $2,400 to pursue this contract?',
+'One eligibility check could save your team 32 hours.',
+'Is this bid worth $2,400 of your team’s time?',
+'Imagine a facilities contract closes in ten days. Your team can do the work, but the site visit was yesterday. Before you commit anyone to writing, find out whether you can still compete.',
+'32 hours × $75 = $2,400 | Your estimator expects 12 hours of work. A writer needs 16 and a reviewer needs four. At an illustrative fully loaded cost of $75 an hour, the proposal will cost $2,400 before travel. Spend the first 20 minutes checking eligibility.',
+'Find the exact wording | Open the solicitation and its amendments. If attendance was mandatory and your team missed the visit, pause. Check for an official amendment allowing another visit. If the wording is unclear, use the buyer’s designated question channel before the deadline.',
+'Decide what justifies the cost | Suppose winning would leave $12,000 after delivery costs, before proposal costs. At a 20% chance of winning, the expected return is $2,400. That just covers the bid. At 10%, the expected return falls to $1,200, leaving a $1,200 shortfall. Use your own comparable bids to estimate the odds.',
+'Record the clause that confirms eligibility. | Add up proposal hours and expenses. | Name the person who will make the bid decision and set a deadline.'
+]
+const inputs=labels.map((label,i)=>{
+ const wrapper=document.createElement('label'), field=document.createElement(i<4?'input':'textarea')
+ wrapper.textContent=label
+ field.value=sample[i]
+ wrapper.append(field)
+ byId('fields').append(wrapper)
+ field.oninput=render
+ return field
+})
+const values=()=>inputs.map(el=>el.value)
+const escapeText=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('\n','<br>')
+const footer='Universal Enterprise Solutions, LLC · [Mailing address required] · [Individual unsubscribe link required]'
+const url='https://sam.gov/'
+function layout(fields, headings, resources, closing) {
+  const [edition,,preview,title,intro,...sections] = fields;
+  const serif = "Georgia, 'Times New Roman', serif";
+  const sans = "'Trebuchet MS', 'Segoe UI', Arial, sans-serif";
+  return `<table role="presentation" bgcolor="#ffffff" width="100%" cellpadding="0" cellspacing="0" style="background-color:#ffffff;color:#282e35;max-width:640px;margin:auto;table-layout:fixed;overflow-wrap:anywhere;color-scheme:only light">
+  <tr><td bgcolor="#10283e" style="background-color:#10283e;padding:26px 7%;border-top:5px solid #c29954;color:#ffffff">
+    <div style="display:none">${preview}</div>
+    <div style="font-size:0"><img src="https://universalenterprisesolutions.com/emblem-v1-228.png" alt="" width="56" height="56" style="vertical-align:middle;margin-right:12px;background-color:#ffffff;border-radius:4px"><span style="display:inline-block;vertical-align:middle;font:bold 30px/1.15 ${serif};letter-spacing:-1px">UES <i style="font:italic 34px/1.15 ${serif};color:#f1cf8f">Insights</i></span></div>
+    <div style="margin-top:14px;font:bold 12px/1.6 ${sans};text-transform:uppercase;letter-spacing:1.6px">${edition}</div>
+  </td></tr>
+  <tr><td bgcolor="#ffffff" style="background-color:#ffffff;color:#282e35;padding:30px 7%;font:17px/1.65 ${sans}">
+    <h1 style="color:#132d42;font:bold 37px/1.09 ${serif};letter-spacing:-1px;margin:0 0 18px">${title}</h1>
+    <p style="font:italic 21px/1.48 ${serif};margin:0 0 24px;color:#394854">${intro}</p>
+    ${sections.slice(0,3).map((text,i)=>{
+      const split=text.indexOf(" | ")
+      const heading=split>0?text.slice(0,split):headings[i]
+      const body=split>0?text.slice(split+3):text
+      return `<h2 style="border-top:1px solid #dfd4bf;padding-top:16px;margin:24px 0 6px;font:bold 24px/1.22 ${serif};color:#132d42"><i style="color:#886026;font-weight:normal">0${i+1}</i> &nbsp;${heading}</h2><p style="margin:0">${body}</p>`
+    }).join("")}
+    <div style="background-color:#faf4e8;color:#302b24;border-left:4px solid #b78c46;padding:18px;margin:26px 0"><strong style="display:block;letter-spacing:1.4px;text-transform:uppercase;font:bold 13px/1.5 ${sans};color:#74501b">${headings[3]}</strong>${sections[3].split(" | ").map(item=>`<div style="margin-top:8px">✓ &nbsp;${item}</div>`).join("")}</div>
+    ${resources}
+    <div style="border-top:2px solid #bd9656;margin-top:28px;padding-top:18px">
+      <h2 style="font:italic 26px/1.35 Georgia,serif;color:#142e44;margin:0">About Teisha</h2>
+      <p style="margin:8px 0 12px;font-size:16px;line-height:1.55;color:#282e35">Teisha M. Mechetti is the founder and principal consultant of Universal Enterprise Solutions. She specializes in business and management consulting, helping organizations improve operations, secure grant funding and navigate regulatory requirements. In workforce development, she has built employer partnerships and designed hands-on training and paid work experience programs.</p>
+      <a href="https://teishamechetti.com/" style="font:bold 15px/1.7 Arial,sans-serif;color:#175476;text-decoration:underline">Visit teishamechetti.com →</a>
+    </div>
+  </td></tr>
+  <tr><td bgcolor="#f1f3f4" style="background-color:#f1f3f4;color:#364651;padding:20px 7%;font:14px/1.6 ${sans}">${closing}</td></tr></table>`;
+}
+function email(){
+ const v=values().map(escapeText)
+ const resource=`<a style="color:#175476" href="${url}">Explore contract opportunities on SAM.gov</a>`
+ return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="color-scheme" content="light only"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${v[1]}</title><body style="margin:0;background:#ffffff;color:#282e35">${layout(v,[...labels.slice(5,8),'This month'],resource,'DRAFT · DO NOT SEND<br>'+footer)}</body></html>`
+}
+const frame=document.querySelector('iframe')
+function render(){frame.srcdoc=email()}
+byId('mobile').onclick=()=>frame.style.maxWidth='375px'
+byId('desktop').onclick=()=>frame.style.maxWidth='none'
+function download(ext,content){
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([content],{type:'application/octet-stream'}))
+ a.download='UES-Insights-'+(values()[0].match(/^\d{4}-\d{2}/)?.[0]||'draft')+'.'+ext
+ a.click()
+ setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+}
+byId('save').onclick=()=>download('json',JSON.stringify(values(),null,2))
+byId('html').onclick=()=>download('html',email())
+byId('plain').onclick=()=>download('txt',['UES Insights',...values().map((s,i)=>i>=5?labels[i]+'\n'+s:s),url,'About Teisha','Teisha M. Mechetti is the founder and principal consultant of Universal Enterprise Solutions. She specializes in business and management consulting, helping organizations improve operations, secure grant funding and navigate regulatory requirements. In workforce development, she has built employer partnerships and designed hands-on training and paid work experience programs.','https://teishamechetti.com/','DRAFT · DO NOT SEND',footer].join('\n\n'))
+byId('load').onclick=()=>byId('file').click()
+byId('file').onchange=async e=>{
+ try{
+ const data=JSON.parse(await e.target.files[0].text())
+ if(!Array.isArray(data)||data.length!==inputs.length||data.some(s=>typeof s!=='string'))throw Error()
+ if(confirm('Replace the current draft with this file?')){
+ inputs.forEach((el,i)=>el.value=data[i])
+ loaded=true
+ month.value=data[0].match(/^\d{4}-\d{2}/)?.[0]||''
+ saved=JSON.stringify(values())
+ render()
+ }
+ }catch{alert('Choose a JSON file saved by this editor.')}
+ e.target.value=''
+}
+const topics=[
+ ['Bid readiness',...sample.slice(1)],
+ ['Partner commitments','Can your partner deliver what you promised?', 'Check capacity before naming a teammate.','Get commitments in writing',
+ 'A partner may agree to support a bid before seeing the delivery schedule. Resolve that gap while there is still time to adjust the team.',
+ 'Send the partner the exact scope, dates and expected staffing. Ask them to mark any assumptions in writing.',
+ 'Check whether the solicitation requires a signed commitment letter or a specific teaming document.',
+ 'Name a backup for each critical role and agree on who will notify the buyer of changes.',
+ 'Review one teaming agreement against the actual work plan.'],
+ ['Pricing','What did the estimate leave out?', 'Check the cost of getting work started.','Price the first week',
+ 'Travel, onboarding and equipment setup can absorb the margin on a small project.',
+ 'Match each startup cost to a pricing line or document how you will absorb it.',
+ 'Check the solicitation for travel limits and reimbursement terms before assuming an expense is recoverable.',
+ 'Walk through day one with the field lead. Record every person, tool and trip needed.',
+ 'Ask a colleague to find one cost missing from your latest estimate.'],
+ ['Amendments','Did the deadline move?', 'Keep bid documents aligned when requirements change.','Check the latest amendment',
+ 'One revised attachment can change both your price and the time available to submit.',
+ 'Compare the latest buyer notice with the copy used at kickoff. Flag replacement files.',
+ 'Review how the buyer requires acknowledgment of each amendment.',
+ 'Give every changed requirement an owner and update the review calendar.',
+ 'Compare your file list with the official posting before your next review.'],
+ ['Past performance','Which project best supports your bid?', 'Choose evidence that fits the buyer’s criteria.','Make experience easy to verify',
+ 'A smaller project with a similar delivery challenge may tell a buyer more than your largest contract.',
+ 'Rank examples against the requested scope, scale and complexity.',
+ 'Check the permitted date range and get permission before sharing reference details.',
+ 'Use project records to verify one measurable result and identify your team’s specific role.',
+ 'Update a project summary with a documented result.'],
+ ['Mobilization','Will your team be ready on day one?', 'Work backward from the first deliverable.','Plan for access delays',
+ 'A crew can be available and still lose a week waiting for site access.',
+ 'Identify who supplies badges, work space and equipment under the agreement.',
+ 'Check the access requirements before collecting personal information. Use only approved channels.',
+ 'Assign an owner to each dependency and flag tasks that can start off site.',
+ 'Run a ten-minute kickoff rehearsal with the delivery lead.'],
+ ['Changes','When a client asks for extra work', 'Record scope changes before committing resources.','Turn a request into a decision',
+ 'An informal request can change staffing needs, cost and acceptance dates.',
+ 'Compare the request with the signed scope and document the difference.',
+ 'Check who can authorize a change and what written approval the agreement requires.',
+ 'Prepare a short estimate of the effect on cost and timing before promising a date.',
+ 'Identify the change approval contact for each active project.'],
+ ['Invoicing','What could delay your next invoice?', 'Trace a payment from acceptance to submission.','Make the invoice easy to approve',
+ 'A missing acceptance record can delay payment even when the work is complete.',
+ 'Match each invoice item to the correct contract line and billing period.',
+ 'Confirm which supporting documents the payment instructions require.',
+ 'Store acceptance evidence with the deliverable so billing can find it.',
+ 'Trace one invoice back to its supporting records.'],
+ ['Pipeline','Which opportunities deserve another hour?', 'Set a decision date for each bid.','Give every pursuit a next step',
+ 'An opportunity list grows quickly when nobody owns the decision to stop.',
+ 'Compare each notice with your capacity and the buyer’s stated needs.',
+ 'Check eligibility restrictions before assigning proposal writers.',
+ 'Reserve review time for the strongest matches and release time held for closed pursuits.',
+ 'Remove stale entries and assign a decision date to each remaining opportunity.'],
+ ['Quality','How will the buyer accept the work?', 'Define a practical acceptance check.','Agree on what complete means',
+ 'An approved format can matter as much as the content of a deliverable.',
+ 'Find the acceptance criteria and identify the reviewer named in the agreement.',
+ 'Check the required file format, submission channel and handling restrictions.',
+ 'Have a teammate compare a sample deliverable against each criterion.',
+ 'Add an acceptance checklist to your next handoff.'],
+ ['Continuity','Who covers a critical absence?', 'Test one backup assignment before a deadline.','Rehearse the handoff',
+ 'A proposal can stall when just one person knows where the final files live.',
+ 'Review any key personnel commitments before planning substitutions.',
+ 'Confirm backup staff have their own authorized access. Never share login credentials.',
+ 'Ask the backup to locate the current files and explain the next milestone.',
+ 'Schedule a short handoff exercise before the next holiday.'],
+ ['Closeout','What belongs in your closeout file?', 'Preserve evidence while the work is fresh.','Finish the project record',
+ 'The last delivery is a good time to capture lessons and verify outstanding obligations.',
+ 'Check final payment terms and any open commitments with the client.',
+ 'Review retention and disposal requirements before archiving records.',
+ 'Collect final acceptance, reconcile outstanding items and assign follow-up dates.',
+ 'Record one lesson that will change how you price or deliver the next job.']
+]
+const month=byId('month')
+const today=new Date()
+month.value=today.getFullYear()+'-'+String(today.getMonth()+1).padStart(2,'0')
+let saved=JSON.stringify(values()), loaded=false
+function prepare(){
+ if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month.value))return alert('Choose a month first.')
+ if((loaded||saved!==JSON.stringify(values()))&&!confirm('Replace the current draft with the monthly starter?'))return
+ loaded=false
+ const [topic,...copy]=topics[Number(month.value.slice(-2))-1]
+ const draft=[month.value+' / '+topic,...copy]
+ inputs.forEach((el,i)=>el.value=draft[i])
+ saved=JSON.stringify(values())
+ render()
+}
+byId('prepare').onclick=prepare
+prepare()
+</script></html>

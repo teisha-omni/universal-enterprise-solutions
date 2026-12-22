@@ -1,0 +1,198 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import { readFileSync } from "node:fs";
+import worker, { run, research } from "./index.js";
+const now = new Date("2027-01-04T16:00:00Z");
+const lookup = () =>
+  research(now, async () =>
+    Response.json({
+      results: [
+        {
+          title: "<Rule>",
+          html_url: "https://www.federalregister.gov/documents/2027/01/01/test",
+          publication_date: "2027-01-01",
+        },
+        {
+          title: "Fake",
+          html_url: "https://example.org/",
+          publication_date: "2027-01-01",
+        },
+      ],
+    }),
+  );
+test("review, approval, consent, idempotency, unsubscribe and report", async (t) => {
+  const db = new DatabaseSync(":memory:");
+  db.exec(readFileSync(new URL("./setup.sql", import.meta.url), "utf8"));
+  db.exec(`CREATE TABLE subscribers(id INTEGER PRIMARY KEY,email TEXT,status TEXT,confirmed_at TEXT,unsubscribed_at TEXT,unsubscribe_token_hash TEXT);
+ INSERT INTO subscribers VALUES(1,'test@example.invalid','Confirmed','y',null,'a'),(2,'pending@example.invalid','Pending Confirmation',null,null,null),(3,'removed@example.invalid','Confirmed','y','y','c')`);
+  const DB = {
+    prepare: (q) => ({
+      bind: (...a) => ({
+        first: () => db.prepare(q).get(...a),
+        run: () => db.prepare(q).run(...a),
+        all: () => ({ results: db.prepare(q).all(...a) }),
+      }),
+    }),
+    batch: (xs) => xs.map((x) => x.run()),
+  };
+  const env = {
+    DB,
+    MODE: "review",
+    ADDRESS: "test address",
+    REVIEWER: "editor@example.invalid",
+    RESEND_API_KEY: "fake",
+    ORIGIN: "https://ues-insights-review.test.workers.dev",
+  };
+  const messages = [];
+  let clock = now;
+  const tick = () =>
+    run(
+      env,
+      clock,
+      async (e, k, m) => {
+        messages.push(m);
+        return "fake-id";
+      },
+      lookup,
+    );
+  await tick();
+  await tick();
+  assert.equal(messages.length, 1);
+  assert.equal(new Set(messages[0].html.match(/[a-f0-9]{64}/g)).size, 6);
+  for (const date of ["2027-01-11", "2027-01-18", "2027-01-25", "2027-02-01"])
+    assert.ok(messages[0].html.includes(date));
+  assert.match(messages[0].html, /&lt;Rule&gt;/);
+  assert.doesNotMatch(messages[0].html, /Fake/);
+  env.MODE = "delivery";
+  env.APPROVED_DIGESTS = "wrong";
+  await tick();
+  assert.equal(messages.length, 1);
+  env.APPROVED_DIGESTS = db
+    .prepare("SELECT preview FROM insights_issues")
+    .get().preview;
+  await tick();
+  assert.equal(messages.length, 1);
+  assert.deepEqual(messages[0].to, [env.REVIEWER]);
+  clock = new Date(now.getTime() + 7 * 86400000 - 1);
+  await tick();
+  assert.equal(messages.length, 1);
+  clock = new Date(clock.getTime() + 1);
+  await tick();
+  assert.deepEqual(messages[1].to, ["test@example.invalid"]);
+  const link = messages[1].headers["List-Unsubscribe"].slice(1, -1);
+  const status = () =>
+    db.prepare("SELECT status FROM subscribers WHERE id=1").get().status;
+  await worker.fetch(new Request(link), env);
+  assert.equal(status(), "Confirmed");
+  await worker.fetch(new Request(link, { method: "POST" }), env);
+  assert.equal(status(), "Unsubscribed");
+  db.exec(
+    "UPDATE subscribers SET status='Confirmed',unsubscribed_at=NULL,unsubscribe_token_hash='new' WHERE id=1",
+  );
+  await worker.fetch(new Request(link, { method: "POST" }), env);
+  assert.equal(status(), "Confirmed");
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ last_event: "delivered" }),
+  );
+  await tick();
+  await tick();
+  assert.equal(messages.length, 3);
+  assert.match(messages[2].text, /delivered 1/);
+  clock = new Date(now.getTime() + 14 * 86400000);
+  await tick();
+  assert.equal(messages.length, 3);
+  clock = new Date(now.getTime() + 28 * 86400000);
+  await tick();
+  assert.equal(messages.length, 4);
+  assert.match(messages[3].html, /2027-02-08/);
+  await tick();
+  assert.equal(messages.length, 4);
+  const old = db
+    .prepare(
+      "SELECT preview FROM insights_issues WHERE issue_date='2027-02-08'",
+    )
+    .get().preview;
+  db.exec(
+    "UPDATE insights_issues SET copy=json_set(copy,'$.fields[1]','Revised subject') WHERE issue_date='2027-02-08'",
+  );
+  await tick();
+  assert.equal(messages.length, 5);
+  assert.match(messages[4].html, /Revised subject/);
+  assert.equal(messages[4].html.match(/[a-f0-9]{64}/g).length, 1);
+  env.APPROVED_DIGESTS = old;
+  clock = new Date(clock.getTime() + 7 * 86400000);
+  await tick();
+  assert.equal(messages.length, 5);
+  const extra = db
+    .prepare(
+      "SELECT * FROM insights_reserves ORDER BY batch DESC,issue_date LIMIT 1",
+    )
+    .get();
+  env.APPROVED_DIGESTS = "2027-02-15:" + extra.preview;
+  clock = new Date(clock.getTime() + 7 * 86400000);
+  await tick();
+  assert.equal(messages.length, 6);
+  assert.equal(messages[5].subject, JSON.parse(extra.copy).fields[1]);
+  await tick();
+  assert.equal(messages.length, 7);
+  env.APPROVED_DIGESTS = "2027-02-22:" + extra.preview;
+  clock = new Date(clock.getTime() + 7 * 86400000);
+  await tick();
+  assert.equal(messages.length, 7);
+});
+test("disabled and unavailable sources", async () => {
+  await run({ MODE: "off" });
+  await assert.rejects(
+    research(now, async () => new Response("", { status: 403 })),
+  );
+  await assert.rejects(
+    research(now, async () => Response.json({ results: [] })),
+  );
+});
+test("ambiguous provider failure leaves a single reservation", async () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec(readFileSync(new URL("./setup.sql", import.meta.url), "utf8"));
+  db.exec(`CREATE TABLE subscribers(id INTEGER PRIMARY KEY,email TEXT,status TEXT,confirmed_at TEXT,unsubscribed_at TEXT,unsubscribe_token_hash TEXT);
+ INSERT INTO subscribers VALUES(1,'test@example.invalid','Confirmed','y',null,'a')`);
+  const DB = {
+    prepare: (q) => ({
+      bind: (...a) => ({
+        first: () => db.prepare(q).get(...a),
+        run: () => db.prepare(q).run(...a),
+        all: () => ({ results: db.prepare(q).all(...a) }),
+      }),
+    }),
+    batch: (xs) => xs.map((x) => x.run()),
+  };
+  const env = {
+    DB,
+    MODE: "review",
+    ADDRESS: "test address",
+    REVIEWER: "editor@example.invalid",
+    RESEND_API_KEY: "fake",
+    ORIGIN: "https://ues-insights-review.test.workers.dev",
+  };
+  let attempts = 0;
+  const mail = async (e, k) => {
+    if (k.startsWith("issue-")) {
+      attempts++;
+      throw Error("timeout");
+    }
+  };
+  await run(env, now, mail, lookup);
+  env.MODE = "delivery";
+  env.APPROVED_DIGESTS = db
+    .prepare("SELECT preview FROM insights_issues")
+    .get().preview;
+  await assert.rejects(
+    run(env, new Date(now.getTime() + 7 * 86400000), mail, lookup),
+    /timeout/,
+  );
+  await run(env, new Date("2027-02-01T12:00:00Z"), mail, lookup);
+  assert.equal(attempts, 1);
+  assert.equal(
+    db.prepare("SELECT report FROM insights_issues").get().report,
+    "reserved 1",
+  );
+});
