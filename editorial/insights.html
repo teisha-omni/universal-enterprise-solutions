@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>UES Insights • Issue editor</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#e9edf0;color:#122a42;font:16px/1.5 system-ui}header{background:#11283f;color:white;padding:20px 4%;border-bottom:4px solid #d1af6d}h1{font:30px Georgia;margin:0}main{display:grid;grid-template-columns:minmax(315px,38%) 1fr;gap:4%;padding:2% 4%}label{display:block;font-weight:600;margin:12px 0}input,textarea{font:16px/1.45 system-ui;padding:10px;color:inherit;border:1px solid #85929e;border-radius:4px;display:block;width:100%}textarea{height:125px;resize:vertical}button,.open{display:inline-block;background:#143451;color:white;padding:10px 13px;font:bold 15px system-ui;border:0;border-radius:4px;cursor:pointer;margin:3px}iframe{width:100%;height:74vh;border:0;margin:auto;display:block}aside{position:sticky;top:10px;align-self:start;min-width:0}small{display:block;margin:8px 0} @media(max-width:800px){main{display:flex;flex-direction:column}aside{width:100%;position:static}}
+</style>
+<header><h1>UES Insights · Issue editor</h1>Private draft &nbsp; / &nbsp; Delivery disabled</header>
+<main><section><h2>Issue copy</h2>
+<button id="save">Save draft</button><button id="load">Open draft</button><input hidden style="display:none" type="file" id="file" accept=".json">
+<small>Save a file before closing. Changes stay in this tab until saved.</small>
+<div id="fields"></div></section>
+<aside><h2>Reader preview</h2>
+<button id="mobile">Phone</button><button id="desktop">Desktop</button>
+<button id="html">Export HTML</button><button id="plain">Export text</button>
+<small role="status" id="status">Review copy only. The footer needs a mailing address and individual unsubscribe links.</small>
+<iframe title="Newsletter preview" sandbox=""></iframe></aside></main>
+<script>
+const byId=id=>document.getElementById(id)
+const labels=['Edition','Subject','Inbox preview','Headline','Introduction','Contracting','Compliance','Project delivery','Action for this month']
+const sample=[
+'Issue 01  /  Federal contracting',
+'Before you bid, check these three things',
+'A short review can save your team days of proposal work.',
+'Is this contract worth a bid?',
+'Imagine a solicitation closes in ten days. Your team can deliver the work, but the buyer requires an on-site visit. Before anyone starts writing, use these three checks to decide whether to proceed.',
+'Open the original notice on SAM.gov and check every amendment. Find the site visit date and whether attendance is mandatory. If the date has passed, check for a written change before committing proposal hours.',
+'Make a table with one row per mandatory requirement. Record the solicitation section, the evidence you can provide and the person responsible. Send unresolved questions through the channel the buyer specifies before the question deadline.',
+'Work backward from the submission time, including its time zone. Reserve time to check file sizes, signatures and portal access. Assign a second person to verify the submission receipt.',
+'Choose one open opportunity. Give your team 20 minutes to identify the biggest eligibility risk and name the person who will resolve it. Set a decision deadline before drafting begins.'
+]
+const inputs=labels.map((label,i)=>{
+ const wrapper=document.createElement('label'), field=document.createElement(i<4?'input':'textarea')
+ wrapper.textContent=label
+ field.value=sample[i]
+ wrapper.append(field)
+ byId('fields').append(wrapper)
+ field.oninput=render
+ return field
+})
+const values=()=>inputs.map(el=>el.value)
+const escapeText=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('\n','<br>')
+const footer='Universal Enterprise Solutions, LLC · [Mailing address required] · [Individual unsubscribe link required]'
+const url='https://sam.gov/'
+function email(){
+ const v=values().map(escapeText)
+ return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${v[1]}</title>
+<body style="margin:0;background:#e9edf0;color:#142b45;font:17px/1.6 Arial,sans-serif;overflow-wrap:anywhere">
+<div style="display:none">${v[2]}</div>
+<div style="max-width:640px;margin:auto;background:white">
+<div style="background:#11283f;padding:28px 7%;color:white;border-top:5px solid #cfac68"><div style="font:32px Georgia">UES Insights</div><div style="color:#ecd095;font-size:14px;letter-spacing:1px;margin-top:10px">${v[0]}</div></div>
+<div style="padding:16px 7% 32px"><h1 style="font:36px/1.1 Georgia">${v[3]}</h1><p>${v[4]}</p>
+${v.slice(5,8).map((s,i)=>`<h2 style="border-top:1px solid #cfac68;padding-top:16px;font:24px Georgia">0${i+1} &nbsp; ${labels[i+5]}</h2><p>${s}</p>`).join('')}
+<div style="padding:20px;background:#f6f1e7;margin:24px 0"><strong>${labels[8]}</strong><br>${v[8]}</div>
+<a style="color:#13537b" href="${url}">Explore contract opportunities on SAM.gov</a></div>
+<div style="background:#11283f;color:white;padding:22px 7%;font-size:14px">DRAFT · DO NOT SEND<br>${footer}</div></div></body></html>`
+}
+const frame=document.querySelector('iframe')
+function render(){frame.srcdoc=email()}
+byId('mobile').onclick=()=>frame.style.maxWidth='375px'
+byId('desktop').onclick=()=>frame.style.maxWidth='none'
+function download(ext,content){
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([content],{type:'application/octet-stream'}))
+ a.download='UES-Insights-draft.'+ext
+ a.click()
+ setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+}
+byId('save').onclick=()=>download('json',JSON.stringify(values(),null,2))
+byId('html').onclick=()=>download('html',email())
+byId('plain').onclick=()=>download('txt',['UES Insights',...values().map((s,i)=>i>=5?labels[i]+'\n'+s:s),url,'DRAFT · DO NOT SEND',footer].join('\n\n'))
+byId('load').onclick=()=>byId('file').click()
+byId('file').onchange=async e=>{
+ try{
+ const data=JSON.parse(await e.target.files[0].text())
+ if(!Array.isArray(data)||data.length!==inputs.length||data.some(s=>typeof s!=='string'))throw Error()
+ if(confirm('Replace the current draft with this file?')){
+ inputs.forEach((el,i)=>el.value=data[i])
+ render()
+ }
+ }catch{alert('Choose a JSON file saved by this editor.')}
+ e.target.value=''
+}
+render()
+</script></html>
