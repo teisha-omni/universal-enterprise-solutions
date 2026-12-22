@@ -10,6 +10,7 @@ with sync_playwright() as pw:
     for width, button in [(1280, 'desktop'), (375, 'mobile')]:
         page.set_viewport_size({'width': width, 'height': 800})
         page.click('#' + button)
+        assert page.locator("#fields input, #fields textarea").evaluate_all("els => els.length === 9 && els.every(e => getComputedStyle(e).backgroundColor === 'rgb(255, 255, 255)')")
         for frame in page.frames:
             assert frame.evaluate('document.documentElement.scrollWidth <= innerWidth')
     headline = page.get_by_label('Headline')
@@ -19,6 +20,7 @@ with sync_playwright() as pw:
     for button in ('save', 'html', 'plain'):
         with page.expect_download() as event:
             page.click('#' + button)
+        assert page.locator("#fields input, #fields textarea").evaluate_all("els => els.length === 9 && els.every(e => getComputedStyle(e).backgroundColor === 'rgb(255, 255, 255)')")
         path = event.value.path()
         content = path.read_text()
         if button == 'save':
