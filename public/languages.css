@@ -4,7 +4,6 @@
 #languages div {position:absolute;right:0;top:100%;min-width:155px;background:#0c2035;border:1px solid #c5a66e;max-height:65vh;overflow:auto}
 #languages a {display:block;padding:12px 18px;text-decoration:none}
 #languages a:is(:hover,:focus,[aria-current]) {color:#f4d59b;text-decoration:underline}
-#suggestion {display:block;width:fit-content;margin:6px auto;color:inherit;text-decoration:underline}
 html:not(:lang(en)) body {overflow-wrap:anywhere}
 html:not(:lang(en)) .hero h1 {font-size:clamp(36px,6.6vw,98px)}
 html:not(:lang(en)) .hero-content {padding-top:160px;padding-bottom:130px}
@@ -19,3 +18,9 @@ html:not(:lang(en)) .hero-content {padding-top:160px;padding-bottom:130px}
  .nav .menu {padding:10px}
  html:not(:lang(en)) .hero-content {padding-top:125px}
 }
+[dir=rtl] #languages div {right:auto;left:0}
+[dir=rtl] .nav .menu {margin-left:0;margin-right:auto}
+[dir=rtl] :is(h1,h2,h3,p,button,label,a,small) {letter-spacing:normal}
+[dir=rtl] input:is([type=email],[type=tel]) {direction:ltr}
+body > #languages {width:fit-content;margin-block:1rem}
+body > #languages div {inset-inline:0 auto;color:white;z-index:10}

@@ -5,7 +5,7 @@ const enableGA4 = true;
 export function preferences(adapter = null) {
   const key = 'ues.ga.v2';
   const eligible = adapter && location.origin === 'https://universalenterprisesolutions.com'
-    && ['/', '/es/', '/fr/', '/de/', '/pt/', '/zh/', '/ja/', '/sitemap', '/privacy'].includes(location.pathname);
+    && ['/', '/es/', '/fr/', '/de/', '/pt/', '/zh/', '/ja/', '/ar/', '/sitemap', ...['es','fr','de','pt','zh','ja','ar'].map(code => '/' + code + '/sitemap'), '/privacy'].includes(location.pathname);
   const panel = document.createElement('section');
   panel.setAttribute('aria-label', 'Privacy choices');
   panel.style.cssText = 'background:white;color:#142b45;text-align:center;padding:1rem;font:1rem/1.5 system-ui';

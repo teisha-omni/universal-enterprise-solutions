@@ -5,7 +5,8 @@ import { handleNewsletter } from './newsletter.js';
 
 const canonical = 'https://universalenterprisesolutions.com';
 const publicPaths = new Set([
-  '/', '/es/', '/fr/', '/de/', '/pt/', '/zh/', '/ja/', '/capability-statement.pdf', '/sitemap', '/sitemap.xml', '/robots.txt', '/social-preview.png', '/social-preview-v2.png', '/ues-emblem.png'
+  ...['es', 'fr', 'de', 'pt', 'zh', 'ja', 'ar'].map(code => `/${code}/sitemap`),
+  '/', '/es/', '/fr/', '/de/', '/pt/', '/zh/', '/ja/', '/ar/', '/capability-statement.pdf', '/sitemap', '/sitemap.xml', '/robots.txt', '/social-preview.png', '/social-preview-v2.png', '/ues-emblem.png'
 ]);
 
 export default {
