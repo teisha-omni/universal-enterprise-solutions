@@ -10,7 +10,7 @@ from playwright.sync_api import sync_playwright
 
 SITE = "https://universalenterprisesolutions.com"
 LANG = {"en": "/", "es": "/es/", "fr": "/fr/", "de": "/de/",
-        "pt": "/pt/", "zh-Hans": "/zh/", "ja": "/ja/"}
+        "pt": "/pt/", "zh-Hans": "/zh/", "ja": "/ja/", "ar": "/ar/"}
 PDF = "/capability-statement.pdf"
 
 

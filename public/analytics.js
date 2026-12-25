@@ -16,7 +16,7 @@ function track(name) {
 export const analytics = {
   start() {
     if (active || location.origin !== origin ||
-        !['/', '/es/', '/fr/', '/de/', '/pt/', '/zh/', '/ja/', '/sitemap', '/privacy'].includes(location.pathname)) return;
+        !['/', '/es/', '/fr/', '/de/', '/pt/', '/zh/', '/ja/', '/ar/', '/sitemap', ...['es','fr','de','pt','zh','ja','ar'].map(code => '/' + code + '/sitemap'), '/privacy'].includes(location.pathname)) return;
     active = true;
     window[disabled] = false;
     frame = document.createElement('iframe');

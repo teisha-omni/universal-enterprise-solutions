@@ -6,7 +6,7 @@ from pathlib import Path
 
 root = Path('public')
 site = 'https://universalenterprisesolutions.com'
-names = dict(en='English', es='Español', fr='Français', de='Deutsch', pt='Português', zh='简体中文', ja='日本語')
+names = dict(en='English', es='Español', fr='Français', de='Deutsch', pt='Português', zh='简体中文', ja='日本語', ar='العربية')
 tags = {k: 'zh-Hans' if k == 'zh' else k for k in names}
 paths = {k: '/' if k == 'en' else f'/{k}/' for k in names}
 source = json.loads(Path('i18n/source.json').read_text())
@@ -16,7 +16,7 @@ def rows(file):
     out = {}
     for line in Path(f'i18n/{file}.psv').read_text().splitlines():
         key, *values = line.split('|')
-        assert len(values) == 6 and all(values) and key not in out, key
+        assert len(values) == len(names) - 1 and all(values) and key not in out, key
         out[key] = [''] + values
     return out
 
@@ -46,7 +46,9 @@ for i, code in enumerate(names):
         head, schema = head.split('<script type="application/ld+json">')
         head = head.replace('lang="en"', f'lang="{tags[code]}"').replace('"ues-emblem.png"', '"/ues-emblem.png"')
         head = head.replace(f'"{site}/"', f'"{site}{paths[code]}"')
-        head = head.replace('en_US', 'en_US es_ES fr_FR de_DE pt_BR zh_CN ja_JP'.split()[i])
+        if code == 'ar':
+            head = head.replace('<html lang="ar"', '<html lang="ar" dir="rtl"')
+        head = head.replace('en_US', 'en_US es_ES fr_FR de_DE pt_BR zh_CN ja_JP ar_AE'.split()[i])
         head = head.replace(re.search('<title>(.*?)</title>', head)[1], html.escape(labels['title']) + ' | UES')
         head = head.replace(re.search('<meta content="([^"]+)" name="description"', head)[1], html.escape(translations['13'][i]))
         data, tail = schema.split('</script>', 1)
@@ -63,4 +65,28 @@ for i, code in enumerate(names):
     attrs = ' data-labels="' + html.escape(json.dumps(labels, ensure_ascii=False)) + '"' if i else ''
     folder = root / paths[code].strip('/')
     folder.mkdir(exist_ok=True)
+    if i:
+        body = body.replace('href="/sitemap"', f'href="/{code}/sitemap"')
     (folder / 'index.html').write_text(head + '<body' + attrs + '>' + body)
+
+    page = re.sub(marker + '.*?' + marker, '', (root / 'sitemap.html').read_text(), flags=re.S)
+    if i:
+        page = page.replace('<html lang="en">', f'<html lang="{tags[code]}"' + (' dir="rtl">' if code == 'ar' else '>'))
+        page = page.replace('<body>', '<body' + attrs + '>').replace('Site Map', translations['128'][i])
+        page = page.replace(site + '/sitemap', site + paths[code] + 'sitemap')
+        page = re.sub('<meta name="description"[^>]*>', '', page)
+        page = page.replace('href="/"', f'href="{paths[code]}"')
+        page = page.replace('href="capability-statement.pdf"', 'href="/capability-statement.pdf"')
+        page = page.replace('Download Capability Statement', translations['32'][i])
+        home = ['Inicio', 'Accueil', 'Startseite', 'Início', '首页', 'ホーム', 'الرئيسية'][i-1]
+        for fragment, key in zip(['home','experience','expertise','markets','contracting','contact'],
+                                 [None,'18','28','51','62','7']):
+            label = translations[key][i].split(' / ')[-1] if key else home
+            page = re.sub(f'href="/#{fragment}">[^<]+', f'href="{paths[code]}#{fragment}">{html.escape(label)}', page)
+    choices = menu
+    for path in paths.values():
+        choices = choices.replace(f'href="{path}"', f'href="{path}sitemap"')
+    extras = '<link rel="stylesheet" href="/languages.css"/><script defer src="/languages.js"></script>'
+    page = page.replace('</head>', marker + extras + marker + '</head>')
+    page = page.replace('<h1>', marker + choices + marker + '<h1>')
+    (folder / 'sitemap.html').write_text(page)
