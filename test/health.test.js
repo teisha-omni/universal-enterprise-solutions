@@ -136,3 +136,38 @@ test('critical delivery precedes an overlapping warning and uses a separate key'
   assert.match(mail[1].body, /Warning.*403/);
   assert.notEqual(mail[0].headers['Idempotency-Key'], mail[1].headers['Idempotency-Key']);
 });
+
+test('403 signals stay anonymous, bounded and isolated by interval', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const { recordSignal, rejectionDetail } = await import('../src/signals.js');
+  const db = new DatabaseSync(':memory:');
+  const ddl = readFileSync('database/capture-signals.sql', 'utf8').trim();
+  const DB = { prepare(sql) {
+    if (sql.startsWith("CREATE")) assert.equal(sql, ddl);
+    const stmt = db.prepare(sql);
+    return { run: () => stmt.run(), bind: (...args) => ({
+      run: () => stmt.run(...args), all: () => ({ results: stmt.all(...args) })
+    }) };
+  } };
+  const start = new Date(0).toISOString();
+  await recordSignal(DB, 'origin', 0);
+  await recordSignal(DB, 'origin', 1);
+  await recordSignal(DB, 'verification', 900000);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM capture_signals').get().n, 2);
+  assert.match(await rejectionDetail(DB, start), /Origin check/);
+  assert.doesNotMatch(await rejectionDetail(DB, start), /Turnstile/);
+  await recordSignal(DB, 'verification', 899999);
+  assert.match(await rejectionDetail(DB, start), /Origin check.*Turnstile/);
+  db.close();
+  assert.match(await rejectionDetail(DB, start), /Cause unknown/);
+});
+
+test('verification reasons separate configuration from stale submissions', async () => {
+  const { verificationReason } = await import('../src/signals.js');
+  const reason = code => verificationReason({success:false, 'error-codes':[code]});
+  assert.equal(reason('invalid-input-secret'), 'configuration');
+  assert.equal(reason('missing-input-secret'), 'configuration');
+  assert.equal(reason('timeout-or-duplicate'), 'expired');
+  assert.equal(reason('invalid-input-response'), 'verification');
+  assert.equal(verificationReason({success:true}), 'hostname');
+});

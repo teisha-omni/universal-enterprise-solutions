@@ -17,7 +17,7 @@ export default {
     throw new Error('Unexpected production cron trigger');
   },
 
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
 
     const url = new URL(request.url);
 
@@ -66,7 +66,7 @@ export default {
       } else {
 
         response = await onRequestPost({
-          request,
+          request, ctx,
           env
         });
 

@@ -1,3 +1,4 @@
+import { recordSignal, verificationReason } from './signals.js';
 import { capacity } from './capacity.js';
 
 import { requestConfirmation } from './newsletter.js';
@@ -73,7 +74,7 @@ export async function sendEmail(env, message, key) {
   }
 }
 
-export async function onRequestPost({ request, env }) {
+export async function onRequestPost({ request, env, ctx }) {
 
   const reply = (message, status) =>
     Response.json(
@@ -89,6 +90,7 @@ export async function onRequestPost({ request, env }) {
 
     if (request.headers.get('Origin') !== url.origin) {
       console.info('ues-capture info origin_rejected');
+      if (env.DB && url.hostname === DOMAIN) ctx?.waitUntil?.(recordSignal(env.DB, 'origin'));
       return reply('Forbidden', 403);
     }
 
@@ -215,6 +217,7 @@ export async function onRequestPost({ request, env }) {
       result.hostname !== url.hostname
     ) {
       console.warn('ues-capture warning verification_failed');
+      if (env.DB && url.hostname === DOMAIN) ctx?.waitUntil?.(recordSignal(env.DB, verificationReason(result)));
       return reply('Security verification failed', 403);
     }
 

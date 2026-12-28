@@ -1,3 +1,4 @@
+import { ensureSignals, rejectionDetail } from './signals.js';
 import { ADMIN, DOMAIN, sendEmail } from './capture.js';
 
 export const HEALTH_CRON = '3,18,33,48 * * * *';
@@ -72,6 +73,15 @@ export async function monitor(env, scheduledTime) {
   if (!env.CF_ANALYTICS_TOKEN || !/^[a-f0-9]{32}$/i.test(env.CF_ZONE_ID || '')) {
     throw new Error('UES health requires CF_ZONE_ID and CF_ANALYTICS_TOKEN');
   }
+  if (env.DB) {
+    try {
+      await ensureSignals(env.DB);
+      await env.DB.prepare('DELETE FROM capture_signals WHERE minute < ?')
+        .bind(Math.floor(scheduledTime / 60000) - 1440).run();
+    } catch {
+      console.warn('ues-health signal_cleanup_unavailable');
+    }
+  }
   const cutoff = Math.floor(scheduledTime / 60000) * 60000;
   const windows = [];
   for (let offset = 5; offset <= 110; offset += 15) {
@@ -106,6 +116,11 @@ export async function monitor(env, scheduledTime) {
     for (const status of Object.keys(w.captureStatuses)) {
       if (status === '415') {
         w.informational = 'unsupported_media_type';
+        continue;
+      }
+      if (status === '403' && !alerts.has('capture-403')) {
+        flag('capture-403', 'Warning', w.start, 'Form POST returned HTTP 403. ' +
+          await rejectionDetail(env.DB, w.start));
         continue;
       }
       const critical = Number(status) >= 500;
