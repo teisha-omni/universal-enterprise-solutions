@@ -161,3 +161,13 @@ test('403 signals stay anonymous, bounded and isolated by interval', async () =>
   db.close();
   assert.match(await rejectionDetail(DB, start), /Cause unknown/);
 });
+
+test('verification reasons separate configuration from stale submissions', async () => {
+  const { verificationReason } = await import('../src/signals.js');
+  const reason = code => verificationReason({success:false, 'error-codes':[code]});
+  assert.equal(reason('invalid-input-secret'), 'configuration');
+  assert.equal(reason('missing-input-secret'), 'configuration');
+  assert.equal(reason('timeout-or-duplicate'), 'expired');
+  assert.equal(reason('invalid-input-response'), 'verification');
+  assert.equal(verificationReason({success:true}), 'hostname');
+});

@@ -1,4 +1,4 @@
-import { recordSignal } from './signals.js';
+import { recordSignal, verificationReason } from './signals.js';
 import { capacity } from './capacity.js';
 
 import { requestConfirmation } from './newsletter.js';
@@ -217,7 +217,7 @@ export async function onRequestPost({ request, env, ctx }) {
       result.hostname !== url.hostname
     ) {
       console.warn('ues-capture warning verification_failed');
-      if (env.DB && url.hostname === DOMAIN) ctx?.waitUntil?.(recordSignal(env.DB, 'verification'));
+      if (env.DB && url.hostname === DOMAIN) ctx?.waitUntil?.(recordSignal(env.DB, verificationReason(result)));
       return reply('Security verification failed', 403);
     }
 
