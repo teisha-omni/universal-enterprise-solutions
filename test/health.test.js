@@ -141,10 +141,11 @@ test('403 signals stay anonymous, bounded and isolated by interval', async () =>
   const { DatabaseSync } = await import('node:sqlite');
   const { recordSignal, rejectionDetail } = await import('../src/signals.js');
   const db = new DatabaseSync(':memory:');
-  db.exec(readFileSync('database/capture-signals.sql', 'utf8'));
+  const ddl = readFileSync('database/capture-signals.sql', 'utf8').trim();
   const DB = { prepare(sql) {
+    if (sql.startsWith("CREATE")) assert.equal(sql, ddl);
     const stmt = db.prepare(sql);
-    return { bind: (...args) => ({
+    return { run: () => stmt.run(), bind: (...args) => ({
       run: () => stmt.run(...args), all: () => ({ results: stmt.all(...args) })
     }) };
   } };

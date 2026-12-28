@@ -1,6 +1,16 @@
+// Only the additive signals table, never the application bootstrap.
+export async function ensureSignals(db) {
+  await db.prepare(`CREATE TABLE IF NOT EXISTS capture_signals (
+  minute INTEGER NOT NULL,
+  reason TEXT NOT NULL CHECK(reason IN ('origin','verification')),
+  PRIMARY KEY(minute, reason)
+) WITHOUT ROWID;`).run();
+}
+
 // Presence only. Repeated rejections within a minute do not grow the table.
 export async function recordSignal(db, reason, now = Date.now()) {
   try {
+    await ensureSignals(db);
     await db.prepare('INSERT OR IGNORE INTO capture_signals(minute, reason) VALUES (?, ?)')
       .bind(Math.floor(now / 60000), reason).run();
   } catch {

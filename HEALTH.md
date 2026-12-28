@@ -67,8 +67,8 @@ To roll back, revert this change and redeploy with the original */5 trigger.
 
 ## Worker capture warnings
 
-Before releasing the Worker, apply database/capture-signals.sql to the production
-D1 binding. Verify capture_signals exists. This additive table stores one row
+The production health cron and rejection handler create the table if absent
+using the same additive statement as database/capture-signals.sql. Verify capture_signals exists. This additive table stores one row
 per UTC minute and rejection category, with no visitor data. The health cron
 prunes rows older than 24 hours. A missing table leaves generic alerts active.
 The 403 summary reports observations in the same 15 minutes. Edge blocks

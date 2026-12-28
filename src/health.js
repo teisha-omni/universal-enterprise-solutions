@@ -1,4 +1,4 @@
-import { rejectionDetail } from './signals.js';
+import { ensureSignals, rejectionDetail } from './signals.js';
 import { ADMIN, DOMAIN, sendEmail } from './capture.js';
 
 export const HEALTH_CRON = '3,18,33,48 * * * *';
@@ -75,6 +75,7 @@ export async function monitor(env, scheduledTime) {
   }
   if (env.DB) {
     try {
+      await ensureSignals(env.DB);
       await env.DB.prepare('DELETE FROM capture_signals WHERE minute < ?')
         .bind(Math.floor(scheduledTime / 60000) - 1440).run();
     } catch {
