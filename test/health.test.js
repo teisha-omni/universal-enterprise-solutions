@@ -136,3 +136,27 @@ test('critical delivery precedes an overlapping warning and uses a separate key'
   assert.match(mail[1].body, /Warning.*403/);
   assert.notEqual(mail[0].headers['Idempotency-Key'], mail[1].headers['Idempotency-Key']);
 });
+
+test('403 signals stay anonymous, bounded and isolated by interval', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const { recordSignal, rejectionDetail } = await import('../src/signals.js');
+  const db = new DatabaseSync(':memory:');
+  db.exec(readFileSync('database/capture-signals.sql', 'utf8'));
+  const DB = { prepare(sql) {
+    const stmt = db.prepare(sql);
+    return { bind: (...args) => ({
+      run: () => stmt.run(...args), all: () => ({ results: stmt.all(...args) })
+    }) };
+  } };
+  const start = new Date(0).toISOString();
+  await recordSignal(DB, 'origin', 0);
+  await recordSignal(DB, 'origin', 1);
+  await recordSignal(DB, 'verification', 900000);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM capture_signals').get().n, 2);
+  assert.match(await rejectionDetail(DB, start), /Origin check/);
+  assert.doesNotMatch(await rejectionDetail(DB, start), /Turnstile/);
+  await recordSignal(DB, 'verification', 899999);
+  assert.match(await rejectionDetail(DB, start), /Origin check.*Turnstile/);
+  db.close();
+  assert.match(await rejectionDetail(DB, start), /Cause unknown/);
+});
