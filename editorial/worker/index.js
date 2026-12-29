@@ -103,23 +103,30 @@ async function send(env, key, message) {
 }
 const eligible =
   "status='Confirmed' AND confirmed_at IS NOT NULL AND unsubscribed_at IS NULL AND unsubscribe_token_hash IS NOT NULL";
+function reviewOrigin(value) {
+  return (value || "").trim().replace(/\/$/, "");
+}
 export async function run(
   env,
   now = new Date(),
   mail = send,
   lookup = research,
 ) {
-  if (!["review", "delivery"].includes(env.MODE)) return;
-  const { DB, REVIEWER, ORIGIN } = env;
-  const ADDRESS =
-    env.ADDRESS?.trim() && [env.ADDRESS, env.PHONE].filter(Boolean).join(" · ");
-  if (
-    !ADDRESS?.trim() ||
-    !env.RESEND_API_KEY ||
-    !/^[\w.+-]+@[\w.-]+$/.test(REVIEWER) ||
-    !/^https:\/\/ues-insights-review\.[a-z0-9-]+\.workers\.dev$/.test(ORIGIN)
-  )
-    throw Error("Missing review settings");
+  if (!env.MODE || env.MODE.toLowerCase() === "off") return;
+  if (!["review", "delivery"].includes(env.MODE)) throw Error("Invalid MODE");
+  const DB = env.DB;
+  const REVIEWER = env.REVIEWER?.trim();
+  const ORIGIN = reviewOrigin(env.ORIGIN);
+  const ADDRESS = env.ADDRESS?.trim() &&
+    [env.ADDRESS, env.PHONE].filter(Boolean).join(" · ");
+  const invalid = [];
+  if (!DB?.prepare || !DB?.batch) invalid.push("DB");
+  if (!ADDRESS) invalid.push("ADDRESS");
+  if (!env.RESEND_API_KEY?.trim()) invalid.push("RESEND_API_KEY");
+  if (!REVIEWER || !/^[\w.+-]+@[\w.-]+$/.test(REVIEWER)) invalid.push("REVIEWER");
+  if (!/^https:\/\/ues-insights-review\.[a-z0-9-]+\.workers\.dev$/.test(ORIGIN))
+    invalid.push("ORIGIN");
+  if (invalid.length) throw Error("Missing or invalid review settings: " + invalid.join(", "));
   const sql = (q, ...args) => DB.prepare(q).bind(...args);
   const day = 86400000,
     week = 7 * day;
@@ -419,7 +426,7 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     const match = url.pathname.match(/^\/unsubscribe\/([a-f0-9]{64})$/);
-    if (!match || url.origin !== env.ORIGIN)
+    if (!match || url.origin !== reviewOrigin(env.ORIGIN))
       return new Response("Missing", { status: 404 });
     const headers = {
       "Content-Type": "text/html; charset=utf-8",

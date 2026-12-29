@@ -196,3 +196,11 @@ test("ambiguous provider failure leaves a single reservation", async () => {
     "reserved 1",
   );
 });
+
+test("review diagnostics list keys only and never promote an invalid delivery mode", async () => {
+  const env = {MODE:"review", REVIEWER:" private@example.invalid ", RESEND_API_KEY:"private", ORIGIN:" https://ues-insights-review.test.workers.dev/ "};
+  await assert.rejects(run(env), { message:"Missing or invalid review settings: DB, ADDRESS" });
+  await assert.rejects(run({...env,ORIGIN:env.ORIGIN.trim()+"bad",REVIEWER:"bad",RESEND_API_KEY:" "}),
+    {message:"Missing or invalid review settings: DB, ADDRESS, RESEND_API_KEY, REVIEWER, ORIGIN"});
+  await assert.rejects(run({...env,MODE:"DELIVERY"}), /Invalid MODE/);
+});
