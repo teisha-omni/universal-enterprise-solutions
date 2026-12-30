@@ -39,7 +39,7 @@ test('canonical production robots advertises only a crawlable sitemap', async ()
   assert.equal((await get('/robots.txt', prod, site, 'HEAD')).body, null);
   const xml = await (await get('/sitemap.xml')).text();
   const urls = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1]);
-  assert.deepEqual(urls, [site + '/', site + '/sitemap', site + '/capability-statement.pdf', ...['/es/', '/fr/', '/de/', '/pt/', '/zh/', '/ja/', '/ar/'].map(path => site + path)]);
+  assert.deepEqual(urls, [site + '/', site + '/sitemap', site + '/capability-statement.pdf', ...['/es/', '/fr/', '/de/', '/pt/', '/zh/', '/ja/', '/ar/', '/insights/'].map(path => site + path)]);
   for (const url of urls) {
     const res = await get(new URL(url).pathname);
     assert.equal(res.status, 200);
