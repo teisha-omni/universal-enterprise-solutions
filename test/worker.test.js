@@ -131,3 +131,17 @@ test('production HTTPS protections cover language pages, private routes and erro
   assert.match(frame.headers.get('Content-Security-Policy'), /frame-ancestors 'self'/);
   assert.equal(frame.headers.get('X-Frame-Options'), 'SAMEORIGIN');
 });
+
+test('400 capture diagnostics omit submitted details', async t => {
+  const { onRequestPost } = await import('../src/capture.js');
+  const log = t.mock.method(console, 'info', () => {});
+  for (const [body, reason] of [['{','json_invalid'], ['[]','object_required'],
+    ['{"email":"private@example.org"}','invalid_fields'],
+    ['{"kind":"subscriber","consent":"yes","email":"private@example.org"}','token_missing_or_invalid']]) {
+    const request = new Request(site + '/api/capture', {method:'POST',body,
+      headers:{Origin:site,'Content-Type':'application/json'}});
+    const response = await onRequestPost({request,env:{DB:{},TURNSTILE_SECRET_KEY:'test'}});
+    assert.equal(response.status,400);
+    assert.deepEqual(log.mock.calls.at(-1).arguments,['ues-capture validation',reason]);
+  }
+});

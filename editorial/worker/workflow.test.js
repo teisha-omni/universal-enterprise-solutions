@@ -57,7 +57,10 @@ test("review, approval, consent, idempotency, unsubscribe and report", async (t)
       lookup,
     );
   await tick();
+  env.MODE = " REVIEW ";
+  env.ORIGIN = " https://UES-INSIGHTS-REVIEW.test.workers.dev/ ";
   await tick();
+  env.MODE = "review";
   assert.equal(messages.length, 1);
   assert.equal(new Set(messages[0].html.match(/[a-f0-9]{64}/g)).size, 6);
   for (const date of ["2027-01-11", "2027-01-18", "2027-01-25", "2027-02-01"])
@@ -195,4 +198,12 @@ test("ambiguous provider failure leaves a single reservation", async () => {
     db.prepare("SELECT report FROM insights_issues").get().report,
     "reserved 1",
   );
+});
+
+test("review diagnostics list keys only and never promote an invalid delivery mode", async () => {
+  const env = {MODE:"review", REVIEWER:" private@example.invalid ", RESEND_API_KEY:"private", ORIGIN:" https://ues-insights-review.test.workers.dev/ "};
+  await assert.rejects(run(env), { message:"Missing or invalid review settings: DB, ADDRESS" });
+  await assert.rejects(run({...env,ORIGIN:env.ORIGIN.trim()+"bad",REVIEWER:"bad",RESEND_API_KEY:" "}),
+    {message:"Missing or invalid review settings: DB, ADDRESS, RESEND_API_KEY, REVIEWER, ORIGIN"});
+  await assert.rejects(run({...env,MODE:"DELIVERY"}), /Invalid MODE/);
 });

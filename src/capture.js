@@ -76,14 +76,16 @@ export async function sendEmail(env, message, key) {
 
 export async function onRequestPost({ request, env, ctx }) {
 
-  const reply = (message, status) =>
-    Response.json(
+  const reply = (message, status, reason) => {
+    if (status === 400) console.info('ues-capture validation', reason);
+    return Response.json(
       { ok: false, error: message },
       {
         status,
         headers: { 'Cache-Control': 'no-store' }
       }
     );
+  };
 
   try {
     const url = new URL(request.url);
@@ -107,7 +109,7 @@ export async function onRequestPost({ request, env, ctx }) {
     const reader = request.body?.getReader();
 
     if (!reader) {
-      return reply('Missing request body', 400);
+      return reply('Missing request body', 400, 'body_missing');
     }
 
     const decoder = new TextDecoder();
@@ -137,11 +139,11 @@ export async function onRequestPost({ request, env, ctx }) {
     try {
       d = JSON.parse(raw);
     } catch {
-      return reply('Invalid request', 400);
+      return reply('Invalid request', 400, 'json_invalid');
     }
 
     if (!d || typeof d !== 'object' || Array.isArray(d)) {
-      return reply('Invalid request', 400);
+      return reply('Invalid request', 400, 'object_required');
     }
 
     const val = (key, max = 200) =>
@@ -160,14 +162,14 @@ export async function onRequestPost({ request, env, ctx }) {
       !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
       email.length > 254
     ) {
-      return reply('Invalid submission', 400);
+      return reply('Invalid submission', 400, 'invalid_fields');
     }
 
     if (
       d.kind === 'lead' &&
       (!val('name') || !val('overview', 4000))
     ) {
-      return reply('Required fields missing', 400);
+      return reply('Required fields missing', 400, 'lead_incomplete');
     }
 
     // Cloudflare Turnstile verification
@@ -179,7 +181,7 @@ export async function onRequestPost({ request, env, ctx }) {
       !token.trim() ||
       token.length > 2048
     ) {
-      return reply('Security verification required', 400);
+      return reply('Security verification required', 400, 'token_missing_or_invalid');
     }
 
     const verification = new URLSearchParams({
@@ -323,7 +325,7 @@ Status: Pending Confirmation
 
       const id = d.submissionId ?? crypto.randomUUID();
       if (typeof id !== 'string' || !/^[a-f0-9-]{36}$/i.test(id)) {
-        return reply('Invalid submission ID', 400);
+        return reply('Invalid submission ID', 400, 'submission_id_invalid');
       }
       const fields = [email, val('name'), val('organization'), val('phone'),
         val('type'), val('location'), val('budget'), val('overview', 4000)];
