@@ -126,6 +126,9 @@ export async function run(
   if (!env.MODE || env.MODE.toLowerCase() === "off") return;
   // Tolerate dashboard formatting only for review. Delivery requires an exact match.
   if (env.MODE.trim().toLowerCase() !== "review" && env.MODE !== "delivery") throw Error("Invalid MODE");
+  const retry = env.REVIEW_RETRY_ID?.trim();
+  if (retry && (env.MODE !== "review" || !/^[a-zA-Z0-9_-]{8,64}$/.test(retry)))
+    throw Error("REVIEW_RETRY_ID requires review mode and 8-64 letters, numbers, underscores or dashes");
   const DB = env.DB;
   const REVIEWER = env.REVIEWER?.trim();
   const ORIGIN = reviewOrigin(env.ORIGIN);
@@ -261,14 +264,30 @@ export async function run(
       "SELECT * FROM insights_reserves WHERE batch=(SELECT MAX(batch) FROM insights_issues) ORDER BY issue_date",
     ).all()
   ).results;
-  const previews = [];
+  const previews = [], unchanged = [];
   for (const row of [...rows, ...reserves]) {
     const data = await inspect(row);
-    if (data.digest !== row.preview) previews.push({ ...data, row });
+    (data.digest !== row.preview ? previews : unchanged).push({ ...data, row });
   }
-  if (!previews.length) return;
+  // Reserve before sending. A timeout must never trigger a repeated manual resend.
+  let recovery = false;
+  if (retry) {
+    await DB.prepare("CREATE TABLE IF NOT EXISTS insights_review_retries (request_id TEXT PRIMARY KEY, requested_at INTEGER NOT NULL, receipt TEXT)").run();
+    const reservation = await sql(
+      "INSERT OR IGNORE INTO insights_review_retries(request_id, requested_at) VALUES(?, ?) RETURNING request_id",
+      await hash(retry), now.getTime(),
+    ).first();
+    if (reservation && !previews.length) {
+      recovery = true;
+      previews.push(...unchanged);
+    }
+  }
+  if (!previews.length) {
+    console.info("ues-review no new previews");
+    return;
+  }
   const key = await hash(previews.map((p) => p.digest).join(","));
-  await mail(env, "review-" + key, {
+  const receipt = await mail(env, recovery ? "review-retry-" + await hash(retry) : "review-" + key, {
     to: [REVIEWER],
     subject:
       "[Review] UES Insights • " + previews.length + " drafts for review",
@@ -282,6 +301,11 @@ export async function run(
         )
         .join("") + "</div>",
   });
+  console.info("ues-review provider accepted", previews.length, recovery ? "retry" : "scheduled");
+  if (recovery) {
+    await sql("UPDATE insights_review_retries SET receipt=? WHERE request_id=?", receipt, await hash(retry)).run();
+    return;
+  }
   await DB.batch(
     previews.map(({ digest, row }) =>
       sql(

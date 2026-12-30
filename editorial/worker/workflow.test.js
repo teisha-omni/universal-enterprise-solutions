@@ -21,13 +21,14 @@ const lookup = () =>
       ],
     }),
   );
-test("review, approval, consent, idempotency, unsubscribe and report", async (t) => {
+function reviewFixture() {
   const db = new DatabaseSync(":memory:");
   db.exec(readFileSync(new URL("./setup.sql", import.meta.url), "utf8"));
   db.exec(`CREATE TABLE subscribers(id INTEGER PRIMARY KEY,email TEXT,status TEXT,confirmed_at TEXT,unsubscribed_at TEXT,unsubscribe_token_hash TEXT);
  INSERT INTO subscribers VALUES(1,'test@example.invalid','Confirmed','y',null,'a'),(2,'pending@example.invalid','Pending Confirmation',null,null,null),(3,'removed@example.invalid','Confirmed','y','y','c')`);
   const DB = {
     prepare: (q) => ({
+      run: () => db.prepare(q).run(),
       bind: (...a) => ({
         first: () => db.prepare(q).get(...a),
         run: () => db.prepare(q).run(...a),
@@ -44,6 +45,10 @@ test("review, approval, consent, idempotency, unsubscribe and report", async (t)
     RESEND_INSIGHTS_API_KEY: "fake",
     ORIGIN: "https://ues-insights-review.test.workers.dev",
   };
+  return {db,env};
+}
+test("review, approval, consent, idempotency, unsubscribe and report", async (t) => {
+  const {db,env} = reviewFixture();
   const messages = [];
   let clock = now;
   const tick = () =>
@@ -210,4 +215,30 @@ test("review diagnostics list keys only and never promote an invalid delivery mo
   await assert.rejects(run({...env,ORIGIN:env.ORIGIN.trim()+"bad",REVIEWER:"bad",RESEND_INSIGHTS_API_KEY:" "}),
     {message:"Missing or invalid review settings: DB, ADDRESS, RESEND_INSIGHTS_API_KEY, REVIEWER, ORIGIN"});
   await assert.rejects(run({...env,MODE:"DELIVERY"}), /Invalid MODE/);
+});
+
+test("review recovery is single-use, scoped to the reviewer and preserves approval references", async () => {
+  const {db,env} = reviewFixture();
+  const sent = [];
+  const tick = () => run(env, now, async (_, key, msg) => {
+    sent.push({key,msg});
+    return "receipt";
+  },lookup);
+  await tick();
+  env.REVIEW_RETRY_ID = "review-recovery-01";
+  await tick();
+  await tick();
+  assert.equal(sent.length,2);
+  assert.notEqual(sent[0].key,sent[1].key);
+  assert.deepEqual(sent[0].msg,sent[1].msg);
+  assert.deepEqual(sent[1].msg.to,[env.REVIEWER]);
+  assert.equal(db.prepare("SELECT receipt FROM insights_review_retries").get().receipt,"receipt");
+  env.MODE = "delivery";
+  await assert.rejects(tick(),/requires review mode/);
+  env.MODE = "review";
+  env.REVIEW_RETRY_ID = "review-recovery-02";
+  await assert.rejects(run(env, now, async () => {throw Error("timeout")},lookup), /timeout/);
+  await tick();
+  assert.equal(sent.length,2);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM insights_delivery").get().n,0);
 });

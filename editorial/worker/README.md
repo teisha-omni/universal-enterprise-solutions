@@ -14,3 +14,9 @@ Set PHONE privately alongside ADDRESS. Select at most one draft for each weekly 
 ## Public archive
 
 Approval for delivery also authorizes web publication. Review the subject, all nine fields and the Federal Register links for public use. The website reads the released edition from D1 on each archive, article and XML sitemap request. It requires the scheduled time to have passed, approval matching the preview (including the selected bonus) and at least one subscriber send with a provider receipt. Review emails do not qualify. With no eligible subscribers the issue remains private. Never edit a released issue or its selected reserve in place. Keep their delivery receipts when maintaining the archive. The dated URLs use the topic and the original weekly slot. Web titles for standard topics are maintained in src/archive.js.
+
+## Missing review email
+
+Check Resend and the scheduled Worker logs before requesting a resend. Use the separate ues-insights-review Worker. Preserve its production DB binding, verified REVIEWER, ADDRESS, ORIGIN, RESEND_INSIGHTS_API_KEY and schedule. Never deploy the sample placeholder DB config.
+
+With MODE exactly review, set REVIEW_RETRY_ID to a fresh nonsecret identifier (8–64 letters, digits, underscores or dashes). At the next scheduled run new previews take precedence and consume the ID. Otherwise the Worker sends the remaining unchanged review previews once to REVIEWER. It records a hashed reservation in the additive insights_review_retries table before attempting the resend. If the attempt times out, check Resend before choosing another ID. Provider acceptance does not establish inbox delivery. Confirm receipt and remove REVIEW_RETRY_ID before any future mode change. The retry does not approve drafts or publish issues.
