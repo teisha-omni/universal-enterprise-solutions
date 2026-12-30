@@ -90,7 +90,7 @@ async function send(env, key, message) {
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {
-      Authorization: "Bearer " + env.RESEND_API_KEY,
+      Authorization: "Bearer " + env.RESEND_API_KEY.trim(),
       "Content-Type": "application/json",
       "Idempotency-Key": key,
     },
@@ -104,7 +104,7 @@ async function send(env, key, message) {
 const eligible =
   "status='Confirmed' AND confirmed_at IS NOT NULL AND unsubscribed_at IS NULL AND unsubscribe_token_hash IS NOT NULL";
 function reviewOrigin(value) {
-  return (value || "").trim().replace(/\/$/, "");
+  return (value || "").trim().replace(/\/$/, "").toLowerCase();
 }
 export async function run(
   env,
@@ -113,7 +113,8 @@ export async function run(
   lookup = research,
 ) {
   if (!env.MODE || env.MODE.toLowerCase() === "off") return;
-  if (!["review", "delivery"].includes(env.MODE)) throw Error("Invalid MODE");
+  // Tolerate dashboard formatting only for review. Delivery requires an exact match.
+  if (env.MODE.trim().toLowerCase() !== "review" && env.MODE !== "delivery") throw Error("Invalid MODE");
   const DB = env.DB;
   const REVIEWER = env.REVIEWER?.trim();
   const ORIGIN = reviewOrigin(env.ORIGIN);
@@ -370,7 +371,7 @@ export async function run(
     for (const r of receipts) {
       const res = await fetch(
         "https://api.resend.com/emails/" + encodeURIComponent(r.provider),
-        { headers: { Authorization: "Bearer " + env.RESEND_API_KEY } },
+        { headers: { Authorization: "Bearer " + env.RESEND_API_KEY.trim() } },
       );
       if (!res.ok) throw Error("Status lookup failed");
       const event = (await res.json()).last_event;

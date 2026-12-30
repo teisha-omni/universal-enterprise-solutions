@@ -57,7 +57,10 @@ test("review, approval, consent, idempotency, unsubscribe and report", async (t)
       lookup,
     );
   await tick();
+  env.MODE = " REVIEW ";
+  env.ORIGIN = " https://UES-INSIGHTS-REVIEW.test.workers.dev/ ";
   await tick();
+  env.MODE = "review";
   assert.equal(messages.length, 1);
   assert.equal(new Set(messages[0].html.match(/[a-f0-9]{64}/g)).size, 6);
   for (const date of ["2027-01-11", "2027-01-18", "2027-01-25", "2027-02-01"])
