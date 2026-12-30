@@ -90,7 +90,7 @@ async function send(env, key, message) {
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {
-      Authorization: "Bearer " + env.RESEND_API_KEY.trim(),
+      Authorization: "Bearer " + env.RESEND_INSIGHTS_API_KEY.trim(),
       "Content-Type": "application/json",
       "Idempotency-Key": key,
     },
@@ -123,7 +123,7 @@ export async function run(
   const invalid = [];
   if (!DB?.prepare || !DB?.batch) invalid.push("DB");
   if (!ADDRESS) invalid.push("ADDRESS");
-  if (!env.RESEND_API_KEY?.trim()) invalid.push("RESEND_API_KEY");
+  if (!env.RESEND_INSIGHTS_API_KEY?.trim()) invalid.push("RESEND_INSIGHTS_API_KEY");
   if (!REVIEWER || !/^[\w.+-]+@[\w.-]+$/.test(REVIEWER)) invalid.push("REVIEWER");
   if (!/^https:\/\/ues-insights-review\.[a-z0-9-]+\.workers\.dev$/.test(ORIGIN))
     invalid.push("ORIGIN");
@@ -371,7 +371,7 @@ export async function run(
     for (const r of receipts) {
       const res = await fetch(
         "https://api.resend.com/emails/" + encodeURIComponent(r.provider),
-        { headers: { Authorization: "Bearer " + env.RESEND_API_KEY.trim() } },
+        { headers: { Authorization: "Bearer " + env.RESEND_INSIGHTS_API_KEY.trim() } },
       );
       if (!res.ok) throw Error("Status lookup failed");
       const event = (await res.json()).last_event;
