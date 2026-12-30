@@ -10,3 +10,7 @@ This is a separate Worker. Merging the editor does not provision it. Never put s
 
 ## Bonus replacements
 Set PHONE privately alongside ADDRESS. Select at most one draft for each weekly date. For a bonus use YYYY-MM-DD:REFERENCE in APPROVED_DIGESTS in place of that week's original reference. Keep that selection until reporting completes. An unused bonus expires with its four-week batch. Selecting both the scheduled and replacement references for a date raises a conflict. Each bonus may be used only once. Keep released reserve copy unchanged for reconciliation.
+
+## Public archive
+
+Approval for delivery also authorizes web publication. Review the subject, all nine fields and the Federal Register links for public use. The website reads the released edition from D1 on each archive, article and XML sitemap request. It requires the scheduled time to have passed, approval matching the preview (including the selected bonus) and at least one subscriber send with a provider receipt. Review emails do not qualify. With no eligible subscribers the issue remains private. Never edit a released issue or its selected reserve in place. Keep their delivery receipts when maintaining the archive. The dated URLs use the topic and the original weekly slot. Web titles for standard topics are maintained in src/archive.js.

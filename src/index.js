@@ -1,3 +1,4 @@
+import { archive } from './archive.js';
 import { HEALTH_CRON, monitor } from './health.js';
 
 import { onRequestPost, reconcile } from './capture.js';
@@ -29,10 +30,11 @@ export default {
     // Only redirect known public pages. Never forward POST bodies or newsletter tokens.
     const publicHost = ['universalenterprisesolutions.com', 'www.universalenterprisesolutions.com']
       .includes(url.host);
-    const page = url.pathname === '/index.html' ? '/' :
+    const insight = /^\/insights(?:\/[a-z0-9-]+)?\/?$/.test(url.pathname);
+    const page = insight && !url.pathname.endsWith('/') ? url.pathname + '/' : url.pathname === '/index.html' ? '/' :
       url.pathname === '/sitemap.html' ? '/sitemap' : url.pathname;
     if (production && publicHost && read &&
-        (publicPaths.has(page) || page === '/privacy' || page === '/privacy.html') &&
+        (insight || publicPaths.has(page) || page === '/privacy' || page === '/privacy.html') &&
         (!canonicalSite || page !== url.pathname)) {
       const redirect = Response.redirect(canonical + page + url.search, 308);
       const headers = new Headers(redirect.headers);
@@ -42,7 +44,9 @@ export default {
 
     let response;
 
-    if (read && canonicalSite && url.pathname === '/robots.txt') {
+    if (read && canonicalSite && (insight || page === '/sitemap.xml')) {
+      response = await archive(request,env,page);
+    } else if (read && canonicalSite && url.pathname === '/robots.txt') {
       const rules = 'User-agent: *\nAllow: /\nSitemap: ' + canonical + '/sitemap.xml\n';
       response = new Response(request.method === 'HEAD' ? null : rules, {
         headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-cache' }
@@ -98,7 +102,7 @@ export default {
     const headers = new Headers(response.headers);
 
     // Keep private routes, errors and all preview hosts out of search results.
-    if (!canonicalSite || !read || !response.ok || !publicPaths.has(url.pathname)) {
+    if (!canonicalSite || !read || !response.ok || (!insight && !publicPaths.has(url.pathname))) {
       headers.set('X-Robots-Tag', 'noindex, nofollow');
     }
 
