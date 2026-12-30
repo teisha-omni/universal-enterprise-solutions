@@ -50,41 +50,52 @@ export async function research(now, request = fetch) {
     sources,
   };
 }
-function layout(fields, headings, resources, closing) {
-  const [edition,,preview,title,intro,...sections] = fields;
-  const serif = "Georgia, 'Times New Roman', serif";
-  const sans = "'Trebuchet MS', 'Segoe UI', Arial, sans-serif";
-  return `<table role="presentation" bgcolor="#ffffff" width="100%" cellpadding="0" cellspacing="0" style="background-color:#ffffff;color:#282e35;max-width:640px;margin:auto;table-layout:fixed;overflow-wrap:anywhere;color-scheme:only light">
-  <tr><td bgcolor="#10283e" style="background-color:#10283e;padding:26px 7%;border-top:5px solid #c29954;color:#ffffff">
-    <div style="display:none">${preview}</div>
-    <div style="font-size:0"><img src="https://universalenterprisesolutions.com/emblem-v1-228.png" alt="" width="56" height="56" style="vertical-align:middle;margin-right:12px;background-color:#ffffff;border-radius:4px"><span style="display:inline-block;vertical-align:middle;font:bold 30px/1.15 ${serif};letter-spacing:-1px">UES <i style="font:italic 34px/1.15 ${serif};color:#f1cf8f">Insights</i></span></div>
-    <div style="margin-top:14px;font:bold 12px/1.6 ${sans};text-transform:uppercase;letter-spacing:1.6px">${edition}</div>
-  </td></tr>
-  <tr><td bgcolor="#ffffff" style="background-color:#ffffff;color:#282e35;padding:30px 7%;font:17px/1.65 ${sans}">
-    <h1 style="color:#132d42;font:bold 37px/1.09 ${serif};letter-spacing:-1px;margin:0 0 18px">${title}</h1>
-    <p style="font:italic 21px/1.48 ${serif};margin:0 0 24px;color:#394854">${intro}</p>
-    ${sections.slice(0,3).map((text,i)=>{
-      const split=text.indexOf(" | ")
-      const heading=split>0?text.slice(0,split):headings[i]
-      const body=split>0?text.slice(split+3):text
-      return `<h2 style="border-top:1px solid #dfd4bf;padding-top:16px;margin:24px 0 6px;font:bold 24px/1.22 ${serif};color:#132d42"><i style="color:#886026;font-weight:normal">0${i+1}</i> &nbsp;${heading}</h2><p style="margin:0">${body}</p>`
-    }).join("")}
-    <div style="background-color:#faf4e8;color:#302b24;border-left:4px solid #b78c46;padding:18px;margin:26px 0"><strong style="display:block;letter-spacing:1.4px;text-transform:uppercase;font:bold 13px/1.5 ${sans};color:#74501b">${headings[3]}</strong>${sections[3].split(" | ").map(item=>`<div style="margin-top:8px">✓ &nbsp;${item}</div>`).join("")}</div>
-    ${resources}
-    <div style="border-top:2px solid #bd9656;margin-top:28px;padding-top:18px">
-      <h2 style="font:italic 26px/1.35 Georgia,serif;color:#142e44;margin:0">About Teisha</h2>
-      <p style="margin:8px 0 12px;font-size:16px;line-height:1.55;color:#282e35">Teisha M. Mechetti is the founder and principal consultant of Universal Enterprise Solutions. She specializes in business and management consulting, helping organizations improve operations, secure grant funding and navigate regulatory requirements. In workforce development, she has built employer partnerships and designed hands-on training and paid work experience programs.</p>
-      <a href="https://teishamechetti.com/" style="font:bold 15px/1.7 Arial,sans-serif;color:#175476;text-decoration:underline">Visit teishamechetti.com →</a>
-    </div>
-  </td></tr>
-  <tr><td bgcolor="#f1f3f4" style="background-color:#f1f3f4;color:#364651;padding:20px 7%;font:14px/1.6 ${sans}">${closing}</td></tr></table>`;
+function layout(fields, resources, closing) {
+  const [edition,subject,preview,title,intro,...sections] = fields;
+  const topic = edition.split(" / ").at(-1);
+  const colors = ["#c8ec74","#ffb796","#94dbff","#f9da69","#c8bcff","#88e4cb"];
+  const number = calendar.findIndex(row => escape(row[0]) === topic);
+  const accent = colors[Math.max(0,number) % colors.length];
+  const budget = sections[0].startsWith("32 hours × $75 = $2,400 | ") ? `
+    <div style="background:#f0f5ed;padding:18px;margin:22px 0">
+      <strong style="font:bold 12px Arial;letter-spacing:1px">ILLUSTRATIVE BID BUDGET</strong>
+      <p style="font:bold 24px Arial;margin:12px 0">32 hours × $75 = $2,400</p>
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr>
+        <td width="37.5%" bgcolor="#1e534b" height="15"></td>
+        <td width="50%" bgcolor="#59a492"></td><td bgcolor="#ebae59"></td>
+      </tr></table>
+      <div style="margin-top:9px;font:15px/1.5 Arial">Estimator 12h · Writer 16h · Reviewer 4h</div>
+    </div>` : "";
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="max-width:640px;margin:auto;table-layout:fixed;overflow-wrap:anywhere;color:#142927;background:#fff">
+    <tr><td bgcolor="#142927" style="padding:18px 6%;color:#fff;font:bold 16px Arial;letter-spacing:3px">
+      <div style="display:none;max-height:0;overflow:hidden">${preview}</div>
+      UES / INSIGHTS ${number>=0 ? '<span style="float:right">№ '+String(number+1).padStart(2,"0")+'</span>' : ""}
+    </td></tr>
+    <tr><td bgcolor="${accent}" style="background:${accent};padding:6%;color:#142927;font:bold 17px/1.5 Arial">
+      <div style="font:bold 12px/1.6 monospace;letter-spacing:1.5px;text-transform:uppercase">${topic}</div>
+      <h1 style="font:bold 36px/1.06 Arial;letter-spacing:-1px;margin:16px 0">${subject}</h1>${preview}
+    </td></tr>
+    <tr><td style="padding:6%;font:17px/1.6 Arial;color:#142927">
+      <h2 style="font:bold 25px/1.2 Arial;margin:0 0 14px">${title}</h2>${intro}${budget}
+      ${sections.slice(0,3).map((text,i)=> {
+        const parts=text.split(" | ");
+        const heading=parts.length>1 ? parts.shift() : "";
+        return `<p style="margin:22px 0"><b>0${i+1}</b> &nbsp; ${heading && !(budget && !i) ? "<strong>"+heading+"</strong><br>" : ""}${parts.join(" | ")}</p>`;
+      }).join("")}
+      <div style="background:#f0f5ed;padding:20px;margin:24px 0"><b style="font:bold 12px monospace;letter-spacing:2px">ACTION LIST</b>
+        ${sections[3].split(" | ").map(t=>`<p>□ &nbsp;${t}</p>`).join("")}
+      </div>
+      ${resources}
+    </td></tr>
+    <tr><td bgcolor="#eef0ed" style="padding:20px 6%;font:14px/1.6 Arial;color:#142927">${closing}</td></tr>
+  </table>`;
 }
 function render(copy,address,link){
   const sources=copy.sources.map(([date,name,url])=>
     `<p>${escape(date)} · <a style="color:#175476" href="${escape(url)}">${escape(name)}</a></p>`).join("")
   const footer=`Universal Enterprise Solutions, LLC · ${escape(address)}<br>
   ${link ? '<a style="color:#175476" href="'+link+'">Unsubscribe</a>' : "Preview only · Personal unsubscribe link added at delivery"}`
-  return layout(copy.fields.map(escape),["Contracting","Compliance","Project delivery","This week"],'<h2 style="font:bold 22px Georgia,serif">Federal Register reading list</h2>'+sources,footer)
+  return layout(copy.fields.map(escape),'<h2 style="font:bold 22px Arial">Federal Register reading list</h2>'+sources,footer)
 }
 async function send(env, key, message) {
   const res = await fetch("https://api.resend.com/emails", {

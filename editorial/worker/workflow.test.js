@@ -84,6 +84,10 @@ test("review, approval, consent, idempotency, unsubscribe and report", async (t)
   await tick();
   assert.deepEqual(messages[1].to, ["test@example.invalid"]);
   const link = messages[1].headers["List-Unsubscribe"].slice(1, -1);
+  assert.match(messages[1].html, /ILLUSTRATIVE BID BUDGET/);
+  assert.match(messages[1].html, /#c8ec74/);
+  assert.ok(messages[1].html.includes(link));
+  assert.doesNotMatch(messages[1].html, /Approval reference|Preview only|<script/);
   const status = () =>
     db.prepare("SELECT status FROM subscribers WHERE id=1").get().status;
   await worker.fetch(new Request(link), env);
