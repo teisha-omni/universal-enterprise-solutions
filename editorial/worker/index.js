@@ -119,12 +119,20 @@ const eligible =
 function reviewOrigin(value) {
   return (value || "").trim().replace(/\/$/, "").toLowerCase();
 }
-export async function run(
-  env,
-  now = new Date(),
-  mail = send,
-  lookup = research,
-) {
+const quarterHour = 15 * 60_000;
+function inReleaseSlot(event, threshold) {
+  // Legacy thresholds between ticks belong to the next quarter hour.
+  const slot = Math.ceil(threshold / quarterHour) * quarterHour;
+  const wall = Date.now();
+  return event?.cron === "*/15 * * * *" &&
+    event.scheduledTime >= slot && event.scheduledTime < slot + 60_000 &&
+    wall >= event.scheduledTime && wall < slot + 120_000;
+}
+// Only the platform scheduler supplies a release event to the live provider.
+export async function run(env, now = new Date(), mail = send, lookup = research, event) {
+  return processIssues(env, now, mail, lookup, mail === send ? undefined : event);
+}
+async function processIssues(env, now, mail, lookup, event) {
   if (!env.MODE || env.MODE.toLowerCase() === "off") return;
   // Tolerate dashboard formatting only for review. Delivery requires an exact match.
   if (env.MODE.trim().toLowerCase() !== "review" && env.MODE !== "delivery") throw Error("Invalid MODE");
@@ -177,7 +185,12 @@ export async function run(
       ).all()
     ).results;
     for (const row of due) {
-      if (!row.approved && now.getTime() >= row.release_after + day) continue;
+      // Completed issues may still need receipt polling outside the slot.
+      if (!row.approved && !inReleaseSlot(event, row.release_after)) continue;
+      if (row.approved && await sql(
+        "SELECT 1 FROM insights_delivery WHERE issue_date=? AND state='pending' LIMIT 1",
+        row.issue_date,
+      ).first()) continue;
       const choices = [...approvals].filter((key) =>
         key.startsWith(row.issue_date + ":"),
       );
@@ -316,6 +329,7 @@ export async function run(
         issue_date,
       ).first();
     if (!row.approved) {
+      if (!inReleaseSlot(event, row.release_after)) return;
       await DB.batch([
         sql(
           "UPDATE insights_issues SET approved=? WHERE issue_date=? AND copy=? AND preview=? AND approved IS NULL",
@@ -339,7 +353,10 @@ export async function run(
       "SELECT subscriber FROM insights_delivery WHERE issue_date=? AND state='pending' LIMIT 10",
       issue_date,
     ).all();
+    // Never resume a missed or interrupted subscriber batch on a later tick.
+    if (row.approved && results.length) return;
     for (const { subscriber: id } of results) {
+      if (!inReleaseSlot(event, row.release_after)) return;
       const claim = await sql(
         `UPDATE insights_delivery SET state='reserved' WHERE issue_date=? AND subscriber=? AND state='pending' RETURNING token,generation`,
         issue_date,
@@ -373,6 +390,7 @@ export async function run(
         id,
       ).run();
       const link = ORIGIN + "/unsubscribe/" + token;
+      if (!inReleaseSlot(event, row.release_after)) return;
       const receipt = await mail(env, "issue-" + issue_date + "-" + id, {
         to: [recipient.email],
         subject,
@@ -447,7 +465,8 @@ export async function run(
 }
 export default {
   scheduled(event, env) {
-    return run(env, new Date(event.scheduledTime));
+    if (env.MODE === "delivery" && event.cron === "*/15 * * * *") event.noRetry();
+    return processIssues(env, new Date(event.scheduledTime), send, research, event);
   },
   async fetch(req, env) {
     const url = new URL(req.url);

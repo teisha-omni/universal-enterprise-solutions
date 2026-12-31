@@ -2,8 +2,17 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
-import worker, { run, research } from "./index.js";
+import worker, { run as execute, research } from "./index.js";
 import calendar from "./calendar.js";
+async function run(env, time = new Date(), mail, lookup, delay = 0, cron = "*/15 * * * *") {
+  const original = Date.now;
+  Date.now = () => time.getTime() + delay;
+  try {
+    return await execute(env, time, mail, lookup, { cron, scheduledTime: time.getTime() });
+  } finally {
+    Date.now = original;
+  }
+}
 const now = new Date("2027-01-04T16:00:00Z");
 const lookup = () =>
   research(now, async () =>
@@ -277,6 +286,32 @@ test("synthetic six-date branded batch has valid sources and fresh approval dige
  assert.equal(new Set(mails[0].html.match(/[a-f0-9]{64}/g)).size,6);
  assert.match(mails[0].html,/ues-emblem\.png/);assert.match(mails[0].html,/ILLUSTRATIVE BID BUDGET/);assert.match(mails[0].html,/ILLUSTRATIVE TEAMING COMMITMENT CARD/);
  const rs=db.prepare("SELECT * FROM insights_issues").all();assert.equal(rs.length,6);assert.ok(rs.every(r=>r.preview!=="a".repeat(64)));
- env.MODE="delivery";env.APPROVED_DIGESTS="a".repeat(64);await tick(new Date("2027-01-06T16:17:00Z"));assert.equal(mails.length,1);assert.equal(db.prepare("SELECT count(*) AS n FROM insights_delivery").get().n,0);
- env.APPROVED_DIGESTS=rs.find(x=>x.issue_date==='2027-01-06').preview;await tick(new Date("2027-01-06T16:17:00Z"));assert.equal(mails.length,2);assert.deepEqual(mails[1].to,["test@example.invalid"]);assert.match(mails[1].html,/Unsubscribe/);
+ env.MODE="delivery";env.APPROVED_DIGESTS="a".repeat(64);await tick(new Date("2027-01-06T04:00:00Z"));assert.equal(mails.length,1);assert.equal(db.prepare("SELECT count(*) AS n FROM insights_delivery").get().n,0);
+ env.APPROVED_DIGESTS=rs.find(x=>x.issue_date==='2027-01-06').preview;await tick(new Date("2027-01-06T04:00:00Z"));assert.equal(mails.length,2);assert.deepEqual(mails[1].to,["test@example.invalid"]);assert.match(mails[1].html,/Unsubscribe/);
+});
+
+test("only the release cron slot can start subscriber delivery", async () => {
+  const {db, env} = reviewFixture();
+  const mails = [];
+  const mail = async (_, key) => { mails.push(key); return "mock"; };
+  await run(env, now, mail, lookup, 0, "17 16 * * *");
+  assert.equal(mails.length, 1);
+  const slot = Date.parse("2027-01-11T16:15:00Z");
+  db.prepare("UPDATE insights_issues SET release_after=? WHERE issue_date=?")
+    .run(slot, "2027-01-11");
+  env.MODE = "delivery";
+  env.APPROVED_DIGESTS = db.prepare("SELECT preview FROM insights_issues ORDER BY release_after").get().preview;
+  await execute(env, new Date(slot), mail, lookup);
+  for (const [offset, delay, cron] of [
+    [-900000, 0], [0, -1], [0, 120000], [0, 900000], [0, 0, "manual"],
+    [120000, 0, "17 16 * * *"], [900000, 0], [16 * 3600000, 0],
+  ]) await run(env, new Date(slot + offset), mail, lookup, delay, cron);
+  assert.equal(db.prepare("SELECT count(*) n FROM insights_delivery").get().n, 0);
+  assert.equal(mails.length, 1);
+  await run(env, new Date(slot + 59000), mail, lookup, 30000);
+  assert.equal(mails.length, 2);
+  db.exec("UPDATE insights_delivery SET state='pending'");
+  await run(env, new Date(slot), mail, lookup, 95000);
+  await run(env, new Date(slot + 900000), mail, lookup);
+  assert.equal(mails.length, 2);
 });
