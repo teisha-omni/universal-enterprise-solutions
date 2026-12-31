@@ -49,3 +49,12 @@ test('a replacement publishes only the selected bonus',async()=>{
   assert.match(xml,/past-performance/);
   assert.match(await (await get('/insights/2026-01-01-past-performance/')).text(),/Choosing past performance/);
 });
+
+test('branded approved article accepts official acquisition source and renders decision tools',async()=>{
+ const {db,get}=setup();
+ const synthetic={layout:'ues-navy-v1',issue_number:'01',fields:calendar[0],sources:[['2026-01-01','Official source','https://www.acquisition.gov/far/52.237-1']],tool:{heading:'Illustrative tool',columns:['Item','Cost'],rows:[['Example','$1']],note:'Hypothetical'}};
+ db.prepare("UPDATE insights_issues SET copy=?,approved=preview").run(JSON.stringify(synthetic));
+ assert.equal((await get(path)).status,404);
+ db.exec("INSERT INTO insights_delivery(issue_date,subscriber,generation,token,provider,state) VALUES('2026-01-01',1,'secret','secret-token','receipt','accepted')");
+ const html=await(await get(path)).text();assert.match(html,/Illustrative tool/);assert.match(html,/acquisition\.gov\/far\/52\.237-1/);assert.doesNotMatch(html,/secret-token|a{64}/);
+});

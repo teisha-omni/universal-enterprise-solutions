@@ -1,4 +1,5 @@
 import calendar from "./calendar.js";
+import { renderBranded, validateBranded } from "./branded.mjs";
 
 const from = "UES Insights <insights@universalenterprisesolutions.com>";
 const escape = (s) =>
@@ -91,6 +92,7 @@ function layout(fields, resources, closing) {
   </table>`;
 }
 function render(copy,address,link){
+  if (copy.layout === "ues-navy-v1") return renderBranded(copy,address,link);
   const sources=copy.sources.map(([date,name,url])=>
     `<p>${escape(date)} · <a style="color:#175476" href="${escape(url)}">${escape(name)}</a></p>`).join("")
   const footer=`Universal Enterprise Solutions, LLC · ${escape(address)}<br>
@@ -151,17 +153,11 @@ export async function run(
   async function inspect(row) {
     const issue_date = row.issue_date;
     const copy = JSON.parse(row.copy);
-    if (
-      copy.fields.length !== 9 ||
+    if (copy.layout === "ues-navy-v1" ? !validateBranded(copy) :
+      copy.layout != null || !Array.isArray(copy.fields) || copy.fields.length !== 9 ||
       copy.fields.some((v) => typeof v !== "string" || !v.trim()) ||
-      !copy.sources.length ||
-      copy.sources.some(
-        ([, , url]) =>
-          !/^https:\/\/www\.federalregister\.gov\/documents\/[\w/-]+$/.test(
-            url,
-          ),
-      )
-    )
+      !Array.isArray(copy.sources) || !copy.sources.length ||
+      copy.sources.some(([, , url]) => !/^https:\/\/www\.federalregister\.gov\/documents\/[\w/-]+$/.test(url)))
       throw Error("Invalid draft");
     const subject = copy.fields[1];
     const html = render(copy, ADDRESS, null);
@@ -190,7 +186,7 @@ export async function run(
           throw Error("Conflicting weekly selections");
         const digest = choices[0].slice(11);
         const reserve = await sql(
-          "SELECT * FROM insights_reserves WHERE batch=? AND preview=?",
+          "SELECT * FROM insights_reserves r WHERE batch=? AND preview=? AND NOT EXISTS(SELECT 1 FROM insights_issues i WHERE i.batch=r.batch AND json_extract(i.copy,'$.promoted_reserve')=r.issue_date)",
           row.batch,
           digest,
         ).first();
@@ -223,26 +219,20 @@ export async function run(
     const { sources } = await lookup(now);
     const first = (
       await sql(
-        "SELECT (SELECT COUNT(*) FROM insights_issues)+(SELECT COUNT(*) FROM insights_reserves) AS n",
+        "SELECT (SELECT COUNT(*) FROM insights_issues)+(SELECT COUNT(*) FROM insights_reserves r WHERE NOT EXISTS(SELECT 1 FROM insights_issues i WHERE i.batch=r.batch AND json_extract(i.copy,'$.promoted_reserve')=r.issue_date)) AS n",
       ).first()
     ).n;
     const batch = now.getTime();
     await DB.batch(
       Array.from({ length: 6 }, (_, i) => {
-        const when = batch + (i + 1) * week;
+        // Four weekly slots plus two standalone bonus days, each between regular editions.
+        // Random choice is made once per atomic batch and persisted in the dated issue record.
+        const offset = i<4?(i+1)*7:(i===4?9:23)+(crypto.getRandomValues(new Uint32Array(1))[0]%4);
+        const when = batch + offset * day;
         const date = new Date(when).toISOString().slice(0, 10);
-        const [topic, ...text] = calendar[(first + i) % calendar.length];
-        if (i >= 4) {
-          const key = batch + "-bonus-" + (i - 3);
-          const extra = { fields: [topic, ...text], sources };
-          return sql(
-            "INSERT OR IGNORE INTO insights_reserves(issue_date,copy,batch) VALUES(?,?,?)",
-            key,
-            JSON.stringify(extra),
-            batch,
-          );
-        }
-        const copy = { fields: [date + " / " + topic, ...text], sources };
+        const index=(first+i)%calendar.length;
+        const [topic, ...text] = calendar[index];
+        const copy = { layout:"ues-navy-v1", issue_number:String(index+1).padStart(2,"0"), fields:[date+" / "+topic,...text],sources, ...(i>=4?{bonus:true}:{}) };
         return sql(
           "INSERT OR IGNORE INTO insights_issues(issue_date,copy,batch,release_after) VALUES(?,?,?,?)",
           date,
@@ -261,7 +251,7 @@ export async function run(
   ).results;
   const reserves = (
     await sql(
-      "SELECT * FROM insights_reserves WHERE batch=(SELECT MAX(batch) FROM insights_issues) ORDER BY issue_date",
+      "SELECT * FROM insights_reserves r WHERE batch=(SELECT MAX(batch) FROM insights_issues) AND NOT EXISTS(SELECT 1 FROM insights_issues i WHERE i.batch=r.batch AND json_extract(i.copy,'$.promoted_reserve')=r.issue_date) ORDER BY issue_date",
     ).all()
   ).results;
   const previews = [], unchanged = [];
@@ -293,7 +283,7 @@ export async function run(
       "[Review] UES Insights • " + previews.length + " drafts for review",
     html:
       '<div style="background-color:#ffffff;color:#282e35;padding:12px;font:16px/1.5 Arial,sans-serif;overflow-wrap:anywhere">' +
-      "<p>Check the sources and mailing address. Approve each edition separately by its reference. For a replacement, specify the weekly date and the bonus reference instead of the original. Each bonus can fill one slot. Unapproved editions are skipped. Replies do not trigger delivery.</p>" +
+      "<p>Check the sources and mailing address. Approve each edition separately by its reference. Standalone bonus editions have their own scheduled dates. Legacy undated reserves may be selected only as a replacement. Each edition needs a matching fresh reference. Unapproved editions are skipped. Replies do not trigger delivery.</p>" +
       previews
         .map(
           (p) =>
@@ -487,3 +477,4 @@ export default {
     return new Response("Unsubscribe request processed.", { headers });
   },
 };
+
