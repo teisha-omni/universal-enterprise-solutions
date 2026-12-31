@@ -1,3 +1,4 @@
+import { validateBranded } from "../editorial/worker/branded.mjs";
 const site = 'https://universalenterprisesolutions.com';
 const root = '/insights/';
 const topics = {
@@ -31,25 +32,33 @@ ORDER BY i.issue_date DESC`;
 
 function edition({issue_date: date, article}) {
   if (!article || !/^\d{4}-\d\d-\d\d$/.test(date)) return;
-  const {fields:f,sources} = JSON.parse(article);
-  if (!Array.isArray(f) || f.length!==9 || !f.every(x=>typeof x==='string' && x.trim()) ||
+  let copy; try{copy=JSON.parse(article);}catch{return;}
+  const {fields:f,sources} = copy;
+  if (copy.layout==='ues-navy-v1' ? !validateBranded(copy) :
+      copy.layout!=null || !Array.isArray(f) || f.length!==9 || !f.every(x=>typeof x==='string' && x.trim()) ||
       !Array.isArray(sources) || !sources.every(x=>Array.isArray(x) && x.length===3 &&
         x.every(y=>typeof y==='string') && /^https:\/\/www\.federalregister\.gov\/documents\/[\w/-]+$/.test(x[2]))) return;
   const topic=f[0].replace(/^\d{4}-\d\d-\d\d \/ /,'');
   const title=Object.hasOwn(topics,topic) ? topics[topic] : f[1];
   const slug=topic.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'') || 'brief';
-  return {date,title,description:f[2],path:root+date+'-'+slug+'/',f,sources};
+  return {date,title,description:f[2],path:root+date+'-'+slug+'/',f,sources,branded:copy.layout==='ues-navy-v1'?copy:null};
 }
 
-function articleBody({f,sources,date}) {
+function decisionTool(t){
+ if(!t)return '';
+ return '<aside><h2>'+escape(t.heading)+'</h2><div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%"><thead><tr>'+t.columns.map(x=>'<th scope="col" style="border:1px solid #ddd;padding:8px;text-align:left">'+escape(x)+'</th>').join('')+'</tr></thead><tbody>'+t.rows.map(r=>'<tr>'+r.map(x=>'<td style="border:1px solid #ddd;padding:8px">'+escape(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'+(t.note?'<p>'+escape(t.note)+'</p>':'')+'</aside>';
+}
+function articleBody({f,sources,date,branded}) {
   const sections=f.slice(5,8).map((text,i)=>{
     const parts=text.split(' | ');
     const heading=parts.length>1 ? parts.shift() : ['Contracting','Compliance','Project delivery'][i];
     return '<h2>'+escape(heading)+'</h2><p>'+escape(parts.join(' | '))+'</p>';
   }).join('');
-  return `<p class="intro">${escape(f[3])}</p><p>${escape(f[4])}</p>${sections}
+  return `<p class="intro">${escape(f[3])}</p><p>${escape(f[4])}</p>${decisionTool(branded?.tool)}${sections}${decisionTool(branded?.comparison)}
   <aside><h2>This week’s checklist</h2><ul>${f[8].split(' | ').map(t=>'<li>'+escape(t)+'</li>').join('')}</ul></aside>
-  <h2>Federal Register reading list</h2><ul>${sources.map(([day,label,url])=>`<li><a href="${escape(url)}">${escape(label)}</a> · ${escape(day)}</li>`).join('')}</ul>
+  <h2>${branded?'Official reading':'Federal Register reading list'}</h2><ul>${sources.map(([day,label,url])=>`<li><a href="${escape(url)}">${escape(label)}</a> · ${escape(day)}</li>`).join('')}</ul>
+  ${branded?.source_note?'<p>'+escape(branded.source_note)+'</p>':''}
+  ${branded?.cta?'<h2>'+escape(branded.cta.heading)+'</h2><p>'+escape(branded.cta.body)+'</p>':''}
   <p><a href="/#contracting">Explore our contracting services</a> · <a href="/#contact">Discuss your project</a></p>
   <a href="/insights/">← All editions</a>`;
 }
@@ -102,3 +111,4 @@ export async function archive(request,env,path) {
   const item=items.find(x=>x.path===path);
   return item || path===root ? respond(html(items,item)) : respond('Edition unavailable',404);
 }
+
