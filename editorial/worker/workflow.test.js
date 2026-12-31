@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import worker, { run, research } from "./index.js";
+import calendar from "./calendar.js";
 const now = new Date("2027-01-04T16:00:00Z");
 const lookup = () =>
   research(now, async () =>
@@ -89,8 +90,9 @@ test("review, approval, consent, idempotency, unsubscribe and report", async (t)
   await tick();
   assert.deepEqual(messages[1].to, ["test@example.invalid"]);
   const link = messages[1].headers["List-Unsubscribe"].slice(1, -1);
-  assert.match(messages[1].html, /ILLUSTRATIVE BID BUDGET/);
-  assert.match(messages[1].html, /#c8ec74/);
+  assert.match(messages[1].html, /32 hours × \$75 = \$2,400/);
+  assert.match(messages[1].html, /ues-emblem\.png/);
+  assert.match(messages[1].html, /#0c3157/);
   assert.ok(messages[1].html.includes(link));
   assert.doesNotMatch(messages[1].html, /Approval reference|Preview only|<script/);
   const status = () =>
@@ -136,22 +138,19 @@ test("review, approval, consent, idempotency, unsubscribe and report", async (t)
   clock = new Date(clock.getTime() + 7 * 86400000);
   await tick();
   assert.equal(messages.length, 5);
-  const extra = db
-    .prepare(
-      "SELECT * FROM insights_reserves ORDER BY batch DESC,issue_date LIMIT 1",
-    )
-    .get();
-  env.APPROVED_DIGESTS = "2027-02-15:" + extra.preview;
-  clock = new Date(clock.getTime() + 7 * 86400000);
+  const extra = db.prepare("SELECT * FROM insights_issues WHERE json_extract(copy,'$.bonus')=1 AND release_after>? ORDER BY release_after LIMIT 1").get(clock.getTime());
+  assert.ok(extra);
+  env.APPROVED_DIGESTS = extra.preview;
+  clock = new Date(extra.release_after);
   await tick();
   assert.equal(messages.length, 6);
   assert.equal(messages[5].subject, JSON.parse(extra.copy).fields[1]);
   await tick();
   assert.equal(messages.length, 7);
-  env.APPROVED_DIGESTS = "2027-02-22:" + extra.preview;
-  clock = new Date(clock.getTime() + 7 * 86400000);
-  await tick();
-  assert.equal(messages.length, 7);
+  const schedule = db.prepare("SELECT issue_date,copy FROM insights_issues WHERE batch=(SELECT MAX(batch) FROM insights_issues) ORDER BY issue_date").all();
+  assert.equal(schedule.length,6);
+  assert.equal(schedule.filter(r=>JSON.parse(r.copy).bonus===true).length,2);
+  assert.equal(new Set(schedule.map(r=>r.issue_date)).size,6);
 });
 test("disabled and unavailable sources", async () => {
   await run({ MODE: "off" });
@@ -241,4 +240,43 @@ test("review recovery is single-use, scoped to the reviewer and preserves approv
   await tick();
   assert.equal(sent.length,2);
   assert.equal(db.prepare("SELECT count(*) AS n FROM insights_delivery").get().n,0);
+});
+
+
+test("legacy reserve can still be selected once; promoted reserves never regenerate or replace", async()=>{
+ const {db,env}=reviewFixture();
+ const mails=[];const mail=async(e,k,m)=>{mails.push(m);return "mock-receipt";};
+ await run(env,now,mail,lookup);
+ const batch=db.prepare("SELECT MAX(batch) AS b FROM insights_issues").get().b;
+ const row=db.prepare("SELECT * FROM insights_issues ORDER BY issue_date LIMIT 1").get();
+ const legacy=JSON.parse(row.copy);delete legacy.layout;delete legacy.issue_number;
+ const reserve='legacy-bonus-1';
+ db.prepare("INSERT INTO insights_reserves(issue_date,copy,batch) VALUES(?,?,?)").run(reserve,JSON.stringify(legacy),batch);
+ await run(env,now,mail,lookup);
+ const reference=db.prepare("SELECT preview FROM insights_reserves WHERE issue_date=?").get(reserve).preview;
+ assert.ok(reference);
+ const promoted={...JSON.parse(row.copy),promoted_reserve:reserve};
+ db.prepare("INSERT INTO insights_issues(issue_date,copy,batch,release_after) VALUES(?,?,?,?)").run("2027-01-10",JSON.stringify(promoted),batch,now.getTime()+6*86400000);
+ await run(env,now,mail,lookup);
+ const latest=mails.at(-1).html;assert.match(latest,/2027-01-10/);assert.doesNotMatch(latest,/legacy-bonus-1/);
+ env.MODE="delivery";env.APPROVED_DIGESTS=row.issue_date+":"+reference;
+ await run(env,new Date(row.release_after),mail,lookup);
+ assert.equal(db.prepare("SELECT count(*) AS n FROM insights_delivery").get().n,0);
+});
+test("synthetic six-date branded batch has valid sources and fresh approval digests",async()=>{
+ const {db,env}=reviewFixture(),mails=[];
+ const dates=["2027-01-06","2027-01-13","2027-01-20","2027-01-27","2027-01-11","2027-01-22"];
+ // All values below are synthetic (calendar starters are public repository fixtures).
+ const plan=dates.map((date,i)=>({date,copy:{layout:"ues-navy-v1",issue_number:String(i+1).padStart(2,"0"),fields:[date+" / "+calendar[i][0],...calendar[i].slice(1)],sources:[["2026-12-30","Official example source","https://www.acquisition.gov/far/52.237-1"]],tool:{heading:i===0?"Illustrative bid budget":i===1?"Illustrative teaming commitment card":"Illustrative decision tool",columns:["Item","Example"],rows:[["Example","One"]],note:"Synthetic"},cta:{heading:"Discuss your project",body:"Example statement"}}}));
+ const batch=Date.parse("2026-12-30T03:45:59Z");for(const {date,copy} of plan){
+  db.prepare("INSERT INTO insights_issues(issue_date,copy,batch,release_after,preview) VALUES(?,?,?,?,?)").run(date,JSON.stringify(copy),batch,Date.parse(date+"T03:45:59Z"),"a".repeat(64));
+ }
+ const reviewTime=new Date("2026-12-31T16:17:00Z");
+ const tick=(time=reviewTime)=>run(env,time,async(e,k,m)=>{mails.push(m);return "mock-receipt";},lookup);
+ await tick();assert.equal(mails.length,1);assert.deepEqual(mails[0].to,[env.REVIEWER]);
+ assert.equal(new Set(mails[0].html.match(/[a-f0-9]{64}/g)).size,6);
+ assert.match(mails[0].html,/ues-emblem\.png/);assert.match(mails[0].html,/ILLUSTRATIVE BID BUDGET/);assert.match(mails[0].html,/ILLUSTRATIVE TEAMING COMMITMENT CARD/);
+ const rs=db.prepare("SELECT * FROM insights_issues").all();assert.equal(rs.length,6);assert.ok(rs.every(r=>r.preview!=="a".repeat(64)));
+ env.MODE="delivery";env.APPROVED_DIGESTS="a".repeat(64);await tick(new Date("2027-01-06T16:17:00Z"));assert.equal(mails.length,1);assert.equal(db.prepare("SELECT count(*) AS n FROM insights_delivery").get().n,0);
+ env.APPROVED_DIGESTS=rs.find(x=>x.issue_date==='2027-01-06').preview;await tick(new Date("2027-01-06T16:17:00Z"));assert.equal(mails.length,2);assert.deepEqual(mails[1].to,["test@example.invalid"]);assert.match(mails[1].html,/Unsubscribe/);
 });
